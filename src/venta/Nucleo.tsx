@@ -646,7 +646,13 @@ export function Nucleo({
   const cambio = pedidoCobro ? cambioEfectivo(pedidoCobro.total, recibido) : null
   const listaDia = pedidosDelDia(pedidos, dia)
   const totales = totalesDelDia(pedidos, dia)
-  const detalle = pedidos.find((pedido) => pedido.id === detalleId) ?? listaDia[0] ?? null
+  const fotosDeCategoria = new Map<string, string>()
+  for (const producto of productos) {
+    if (producto.categoriaId && fotos[producto.id] && !fotosDeCategoria.has(producto.categoriaId)) {
+      fotosDeCategoria.set(producto.categoriaId, fotos[producto.id])
+    }
+  }
+  const detalle = listaDia.find((pedido) => pedido.id === detalleId) ?? listaDia[0] ?? null
   const formaVista = forma
     ? vistaProducto({
         nombre: forma.nombre,
@@ -679,7 +685,7 @@ export function Nucleo({
               <button className="n-icono" type="button" aria-label="Buscar">
                 <Icono nombre="buscar" />
               </button>
-              <button className="n-historial" type="button" onClick={() => { setVista("historial"); setDia(fechaEnMexico(Date.now())); void recargarPedidos() }}>
+              <button className="n-abrir-historial" type="button" onClick={() => { setVista("historial"); setDia(fechaEnMexico(Date.now())); void recargarPedidos() }}>
                 <Icono nombre="historial" />
                 Historial
               </button>
@@ -708,7 +714,7 @@ export function Nucleo({
                 <div className="n-chips">
                   {chips.map((chip) => (
                     <button key={chip.id} className={chip.id === chipActivo ? "n-chip n-chip-activa" : "n-chip"} type="button" onClick={() => setCategoriaVenta(chip.id)}>
-                      <span>{iniciales(chip.nombre)}</span>
+                      <span>{fotosDeCategoria.has(chip.id) ? <img src={fotosDeCategoria.get(chip.id)} alt="" /> : iniciales(chip.nombre)}</span>
                       {chip.nombre}
                     </button>
                   ))}
@@ -1151,9 +1157,15 @@ export function Nucleo({
               </div>
             </header>
             <div className="n-fechas">
-              <button type="button" className={dia === fechaEnMexico(Date.now()) ? "n-fecha-activa" : ""} onClick={() => setDia(fechaEnMexico(Date.now()))}>Hoy</button>
-              <button type="button" onClick={() => setDia(fechaEnMexico(Date.now() - 86_400_000))}>Ayer</button>
-              <button type="button" onClick={() => setDia(fechaEnMexico(Date.now() - 2 * 86_400_000))}>{diaChip(Date.now() - 2 * 86_400_000)}</button>
+              {[0, 1, 2, 3].map((diasAtras) => {
+                const instante = ahora - diasAtras * 86_400_000
+                const fecha = fechaEnMexico(instante)
+                return (
+                  <button key={fecha} type="button" aria-pressed={dia === fecha} onClick={() => setDia(fecha)}>
+                    {diasAtras === 0 ? "Hoy" : diasAtras === 1 ? "Ayer" : diaChip(instante)}
+                  </button>
+                )
+              })}
               {/* UI PROVISIONAL: falta en Figma el calendario; se usa el del navegador. */}
               <label>
                 Elegir fecha
@@ -1161,20 +1173,20 @@ export function Nucleo({
               </label>
             </div>
             <div className="n-metricas">
-              <article><span>Vendido hoy</span><strong>{pesos(totales.vendido)}</strong><small>{totales.tickets} tickets</small></article>
+              <article><span>Vendido hoy</span><strong>{pesos(totales.vendido)}</strong><small>{totales.tickets} {totales.tickets === 1 ? "ticket" : "tickets"}</small></article>
               <article>
                 <span>CoDi</span>
                 <strong>{pesos(totales.codi)}</strong>
                 <small>{notaPorDevolver(totales.porDevolver) ?? `${totales.pagosCodi} pagos`}</small>
               </article>
-              <article><span>Efectivo cobrado hoy</span><strong>{pesos(totales.efectivo)}</strong><small>{totales.pagosEfectivo} pagos</small></article>
-              <article><span>Pendiente</span><strong>{pesos(totales.pendiente)}</strong></article>
+              <article><span>Efectivo cobrado hoy</span><strong>{pesos(totales.efectivo)}</strong><small>{totales.pagosEfectivo} {totales.pagosEfectivo === 1 ? "pago" : "pagos"}</small></article>
+              <article><span>Pendiente</span><strong>{pesos(totales.pendiente)}</strong><small>{pendientes.length} {pendientes.length === 1 ? "pedido" : "pedidos"} · no suma</small></article>
             </div>
             <h2>{encabezadoDia(dia, Date.now())}</h2>
             <ul className="n-tickets">
               {listaDia.map((pedido) => (
                 <li key={pedido.id}>
-                  <button type="button" onClick={() => setDetalleId(pedido.id)}>
+                  <button type="button" aria-pressed={detalle?.id === pedido.id} onClick={() => setDetalleId(pedido.id)}>
                     <span>{horaMexico(pedido.pagadoEn ?? pedido.creadoEn)}</span>
                     <span>
                       <strong>Ticket {formatoNumero(pedido.numero)}</strong>
@@ -1183,7 +1195,7 @@ export function Nucleo({
                     </span>
                     <em>{pedido.metodo === "codi" ? "CoDi" : pedido.metodo === "efectivo" ? "Efectivo" : ""}</em>
                     <strong>{pesos(pedido.total)}</strong>
-                    <em>{filaConPagoNoEsperado(pedido) ? "pago no esperado" : textoEstado(pedido, Date.now())}</em>
+                    <em data-estado={filaConPagoNoEsperado(pedido) ? "Aviso" : pedido.estado}>{filaConPagoNoEsperado(pedido) ? "pago no esperado" : textoEstado(pedido, Date.now())}</em>
                   </button>
                 </li>
               ))}
@@ -1504,7 +1516,7 @@ function Detalle({ pedido, ahora, alCancelar }: { pedido: PedidoLeido; ahora: nu
     <aside className="n-detalle">
       <header>
         <h2>Ticket {formatoNumero(pedido.numero)}</h2>
-        <em>{filaConPagoNoEsperado(pedido) ? "pago no esperado" : textoEstado(pedido, ahora)}</em>
+        <em data-estado={filaConPagoNoEsperado(pedido) ? "Aviso" : pedido.estado}>{filaConPagoNoEsperado(pedido) ? "pago no esperado" : textoEstado(pedido, ahora)}</em>
       </header>
       <p>
         {pedido.estado === "Cancelado" && pedido.canceladoEn

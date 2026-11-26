@@ -1152,7 +1152,7 @@ button.ajustes-fila {
 }
 
 .n-pendientes,
-.n-historial,
+.n-abrir-historial,
 .n-icono,
 .n-fecha-activa,
 .n-fechas button,
@@ -1195,7 +1195,7 @@ button.ajustes-fila {
   font-size: 14px;
 }
 
-.n-historial,
+.n-abrir-historial,
 .n-fechas button,
 .n-fechas label {
   padding: 0 16px;
@@ -1266,6 +1266,18 @@ button.ajustes-fila {
   background: var(--color-superficie-suave);
   color: var(--color-marca-oscuro);
   font-weight: 700;
+}
+
+.n-chip span img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.n-tarjeta > strong + span {
+  margin-top: auto;
+  margin-bottom: 10px;
 }
 
 .n-chip-activa {
@@ -1914,10 +1926,12 @@ button.ajustes-fila {
   padding: 0 24px;
 }
 
-.n-fecha-activa {
-  border-color: var(--color-marca);
-  background: var(--color-acento-suave);
-  color: var(--color-marca-oscuro);
+.n-fechas { gap: 8px; }
+.n-fechas button, .n-fechas label { border-radius: 999px; }
+.n-fechas button[aria-pressed="true"] {
+  background: var(--color-tinta);
+  border-color: var(--color-tinta);
+  color: white;
 }
 
 .n-fechas input {
@@ -1949,12 +1963,46 @@ button.ajustes-fila {
 
 .n-detalle {
   flex: 0 0 440px;
-  margin: 16px;
+  margin: 0;
+  padding: 24px;
+  overflow-y: auto;
+  border-left: 1px solid var(--color-borde);
   border-radius: 0;
 }
 
+.n-metricas article { flex: 1; min-width: 0; min-height: 106px; border: 1px solid var(--color-borde); }
+.n-metricas article:last-child { border: 1px dashed var(--color-marca); background: var(--color-pendiente-suave); }
+.n-historial > section > h2 { margin: 16px 24px 12px; font-size: 16px; }
+.n-tickets { padding: 0 24px; }
+.n-tickets li { margin-bottom: 8px; }
+.n-tickets button {
+  display: grid;
+  grid-template-columns: 56px minmax(0,1fr) 88px 80px 144px;
+  gap: 12px;
+  min-height: 70px;
+  padding: 12px 16px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--color-superficie);
+}
+.n-tickets button[aria-pressed="true"] { border-color: var(--color-marca); }
+.n-tickets em, .n-detalle header em {
+  text-align: center;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 14px;
+  font-style: normal;
+  background: var(--color-superficie-suave);
+}
+.n-historial em[data-estado="Pagado"] { background: var(--color-exito-suave); color: var(--color-exito); }
+.n-detalle header { display: flex; align-items: center; justify-content: space-between; }
+.n-detalle header h2 { margin: 0; }
+.n-detalle li > strong { margin-left: auto; }
 .n-detalle dl {
   margin: 16px 0;
+  padding: 16px;
+  background: var(--color-superficie-suave);
+  border-radius: 12px;
 }
 
 .n-detalle dl div {

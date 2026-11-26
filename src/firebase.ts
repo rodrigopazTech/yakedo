@@ -17,10 +17,10 @@ import {
 
 /** Puertos definidos en firebase.json. El cliente solo los usa en desarrollo. */
 const EMULADORES = {
-  auth: "http://127.0.0.1:9099",
-  firestore: { host: "127.0.0.1", puerto: 8080 },
-  functions: { host: "127.0.0.1", puerto: 5001 },
-  storage: { host: "127.0.0.1", puerto: 9199 },
+  auth: `http://127.0.0.1:${import.meta.env.VITE_AUTH_EMULATOR_PORT ?? 9099}`,
+  firestore: { host: "127.0.0.1", puerto: Number(import.meta.env.VITE_FIRESTORE_EMULATOR_PORT ?? 8080) },
+  functions: { host: "127.0.0.1", puerto: Number(import.meta.env.VITE_FUNCTIONS_EMULATOR_PORT ?? 5001) },
+  storage: { host: "127.0.0.1", puerto: Number(import.meta.env.VITE_STORAGE_EMULATOR_PORT ?? 9199) },
 } as const;
 
 let appIniciada: FirebaseApp | null | undefined;

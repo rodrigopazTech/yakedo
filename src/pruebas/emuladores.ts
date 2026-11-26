@@ -1,5 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process"
 
+const puertoAuth = Number(process.env.FIREBASE_AUTH_EMULATOR_HOST?.split(":").pop() ?? 9099)
+const puertoStorage = Number(process.env.FIREBASE_STORAGE_EMULATOR_HOST?.split(":").pop() ?? 9199)
+const puertoFirestore = Number(process.env.FIRESTORE_EMULATOR_HOST?.split(":").pop() ?? 8080)
+
 let proceso: ChildProcess | null = null
 let loArrancamos = false
 
@@ -23,9 +27,9 @@ async function esperar(puerto: number): Promise<void> {
 
 export async function setup(): Promise<void> {
   const [auth, firestore, storage] = await Promise.all([
-    puertoAbierto(9099),
-    puertoAbierto(8080),
-    puertoAbierto(9199),
+    puertoAbierto(puertoAuth),
+    puertoAbierto(puertoFirestore),
+    puertoAbierto(puertoStorage),
   ])
   if (auth && firestore && storage) return
 
@@ -41,7 +45,7 @@ export async function setup(): Promise<void> {
       env: { ...process.env, CI: "1" },
     },
   )
-  await Promise.all([esperar(9099), esperar(8080), esperar(9199)])
+  await Promise.all([esperar(puertoAuth), esperar(puertoFirestore), esperar(puertoStorage)])
 }
 
 export async function teardown(): Promise<void> {

@@ -110,3 +110,15 @@ npm test
 ```
 
 Vitest corre la paleta, el acceso y, si hace falta, levanta el emulador de Auth en `127.0.0.1:9099`. El número de prueba de los jueces no se guarda en el repositorio.
+
+## Cuenta para los jueces
+
+En Firebase Authentication, configura un teléfono ficticio de México y un código fijo de seis números. Entrega ambos por el canal privado de la convocatoria. Antes de la entrega, entra con esa cuenta, confirma su correo y completa el alta del negocio de demostración. Comprueba que la cuenta que recibe el dinero sea la del hackatón y figure como activa en Pey.
+
+Para cargar Café americano y Capuchino a $0.10 MXN cada uno, define en la terminal `DEMO_UID` con el UID de esa cuenta, `GCLOUD_PROJECT=yakedo-pos` y `DEMO_STORAGE_BUCKET` con el nombre del bucket del proyecto. Desde la raíz, con credenciales de aplicación con acceso a Auth, Firestore y Storage, ejecuta:
+
+```sh
+node scripts/demo/catalogo-jueces.mjs --catalogo-real
+```
+
+El script verifica que la cuenta tenga teléfono, correo confirmado, negocio y una cuenta de cobro activa. Crea los productos y fotos que faltan con identificadores estables. Puedes repetirlo sin duplicar el catálogo. Para usarlo en local, elige un proyecto cuyo ID empiece por `demo-`, define los tres hosts locales de emuladores (Auth, Firestore y Storage) y omite `--catalogo-real`.
