@@ -49,7 +49,7 @@ npm run emuladores
 | Servicio   | Dirección              |
 | ---------- | ---------------------- |
 | Interfaz   | http://127.0.0.1:4000  |
-| Hosting    | http://127.0.0.1:5000  |
+| Hosting    | http://127.0.0.1:5002  |
 | Functions  | http://127.0.0.1:5001  |
 | Firestore  | 127.0.0.1:8080         |
 | Auth       | 127.0.0.1:9099         |
