@@ -120,8 +120,11 @@ service cloud.firestore {
         allow create: if dueno(uid)
           && request.resource.data.estado == 'Pendiente'
           && sinCobro(request.resource.data)
+          && !('confirmaciones' in request.resource.data)
           && (!('metodo' in request.resource.data) || request.resource.data.metodo == null);
         allow update: if dueno(uid)
+          && !('montos' in resource.data)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['montos', 'confirmaciones'])
           && cobroIgual()
           && (
             request.resource.data.estado != 'Pagado'

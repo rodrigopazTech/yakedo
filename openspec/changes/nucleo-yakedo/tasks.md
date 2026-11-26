@@ -59,6 +59,6 @@
 ## 7. Cambios separados y después del hackatón (fuera de este cambio)
 
 - [ ] 7.1 Si da tiempo después del núcleo, y si el 29 de noviembre de 2026 el push se pudo pagar en algún banco, crear el cambio `aviso-push` para que entre a la demo. Verificación: el cambio existe y se valida con OpenSpec.
-- [ ] 7.2 Si da tiempo después del núcleo, crear el cambio `cuenta-dividida` para que entre a la demo. Verificación: el cambio existe y se valida con OpenSpec.
+- [x] 7.2 Si da tiempo después del núcleo, crear el cambio `cuenta-dividida` para que entre a la demo. Verificación: el cambio existe y se valida con OpenSpec.
 - [ ] 7.3 Después del hackatón: modo sin internet (ventas sin conexión, copia local, service worker, CoDi según la conexión). Verificación: nuevo cambio de OpenSpec propio.
 - [ ] 7.4 Después del hackatón: adaptación a pantallas chicas como cambio `pantallas-chicas`. Verificación: diseños de Figma aprobados antes de construir.

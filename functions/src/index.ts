@@ -112,7 +112,7 @@ export const crearCobroQr = onCall({ secrets: [peyApiKey] }, async (request) => 
     const datos = request.data && typeof request.data === "object" ? (request.data as Record<string, unknown>) : {}
     const pedidoId = texto(datos.pedidoId)
     if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
-    return await crearQr(uidDe(request), pedidoId, almacenFirestore(), cliente(), () => Date.now())
+    return await crearQr(uidDe(request), pedidoId, almacenFirestore(), cliente(), () => Date.now(), datos.parte)
   } catch (error) {
     throw traducir(error)
   }

@@ -1,3 +1,5 @@
+import type { CuentaDividida } from "../cobro/division.ts"
+
 /** Catálogo, ticket, efectivo, estados e historial. Sin llamadas a Pey. */
 
 export const ZONA = "America/Mexico_City"
@@ -304,7 +306,7 @@ export interface CobroLeido {
   codiQrId?: string | null
 }
 
-export interface PedidoLeido {
+export interface PedidoLeido extends CuentaDividida {
   id: string
   numero: number
   tipo: "venta" | "libre"
@@ -363,7 +365,7 @@ export function textoEstado(pedido: PedidoLeido, ahora: number): string {
 }
 
 export function puedeCancelar(pedido: PedidoLeido, ahora: number): boolean {
-  return pedido.estado === "Pendiente" && !cobroVigente(pedido, ahora)
+  return !pedido.montos && pedido.estado === "Pendiente" && !cobroVigente(pedido, ahora)
 }
 
 export function textoBloqueoCancelar(pedido: PedidoLeido, ahora: number): string | null {
@@ -494,7 +496,14 @@ export function totalesDelDia(pedidos: PedidoLeido[], dia: string): TotalesDia {
     porDevolver: 0,
   }
   for (const pedido of pedidos) {
-    if (pedido.estado === "Pendiente") totales.pendiente += pedido.total
+    const confirmaciones = pedido.confirmaciones ?? []
+    if (pedido.estado === "Pendiente") totales.pendiente += pedido.total - confirmaciones.reduce((s, p) => s + p.monto, 0)
+    for (const parte of confirmaciones) {
+      if (fechaEnMexico(parte.datePaid) === dia) {
+        totales.codi += parte.monto
+        totales.pagosCodi += 1
+      }
+    }
     if (pedido.estado === "Pagado" && pedido.pagadoEn !== null && fechaEnMexico(pedido.pagadoEn) === dia) {
       totales.vendido += pedido.total
       totales.tickets += 1
@@ -502,7 +511,7 @@ export function totalesDelDia(pedidos: PedidoLeido[], dia: string): TotalesDia {
         totales.efectivo += pedido.total
         totales.pagosEfectivo += 1
       }
-      if (pedido.metodo === "codi") {
+      if (pedido.metodo === "codi" && !pedido.montos) {
         totales.codi += pedido.total
         totales.pagosCodi += 1
       }

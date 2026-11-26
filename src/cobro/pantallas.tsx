@@ -116,7 +116,7 @@ export function HojaBancos({
 }: {
   lista: ListaBancos
   alCerrar: () => void
-  alEfectivo: () => void
+  alEfectivo?: () => void
 }) {
   const vista = vistaHoja(lista)
   return (
@@ -134,7 +134,7 @@ export function HojaBancos({
         <p className="n-bancos-aviso">{vista.aviso}</p>
         <footer>
           <small>{vista.pie}</small>
-          <button className="boton-secundario" type="button" onClick={alEfectivo}>{vista.efectivo}</button>
+          {alEfectivo && <button className="boton-secundario" type="button" onClick={alEfectivo}>{vista.efectivo}</button>}
         </footer>
       </aside>
     </div>

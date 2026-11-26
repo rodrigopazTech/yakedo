@@ -1,3 +1,4 @@
+import { repartoValido, type PartePagada } from "./division.ts"
 import type { PagoQr } from "./pey-qr.ts"
 
 export type ResultadoPago = "repetido" | "sin-asignar" | "normal" | "duplicado" | "no-esperado" | "ya-aplicado"
@@ -119,7 +120,17 @@ export async function aplicarPago(
   }
 
   const estado = pedido.estado === "Pagado" || pedido.estado === "Cancelado" ? pedido.estado : "Pendiente"
-  const decision = decidir(estado, resumenDe(cobro.pagosResumen), pago)
+  const confirmadas = (pedido.confirmaciones ?? []) as PartePagada[]
+  const parte = cobro.parte
+  if (pedido.montos !== undefined && (!repartoValido(pedido.montos, Number(pedido.total)) ||
+      typeof parte !== "number" || pedido.montos[parte] !== pago.amountCentavos || parte > confirmadas.length ||
+      (pago.codiQrId && cobro.codiQrId !== pago.codiQrId))) {
+    dejarSinAsignar(tx, webhookId, pago, ahora)
+    return "sin-asignar"
+  }
+  const yaCubierta = typeof parte === "number" && parte < confirmadas.length
+  const mismaTransaccion = pago.transactionId && confirmadas.some(p => p.transactionId === pago.transactionId)
+  const decision = mismaTransaccion ? "ya-aplicado" : decidir(yaCubierta ? "Pagado" : estado, resumenDe(cobro.pagosResumen), pago)
   tx.escribir(`webhooks/${webhookId}`, { tipo: "codi.qr.payment_received", resultado: decision })
   if (decision === "ya-aplicado") return decision
 
@@ -143,6 +154,13 @@ export async function aplicarPago(
     ...(decision === "normal" ? { estado: "pagado" } : {}),
   })
   if (decision === "normal") {
+    if (Array.isArray(pedido.montos)) {
+      const confirmaciones = [...confirmadas, { monto: pago.amountCentavos, datePaid, transactionId: pago.transactionId }]
+      const completa = confirmaciones.reduce((s, p) => s + p.monto, 0) === pedido.total
+      tx.fusionar(rutaPedido, { confirmaciones, cobroActivoId: null,
+        ...(completa ? { estado: "Pagado", metodo: "codi", pagadoEn: ahora } : {}) })
+      return decision
+    }
     tx.fusionar(rutaPedido, { estado: "Pagado", metodo: "codi", pagadoEn: ahora })
   }
   return decision

@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { DividirMonto, PagoDividido, TicketConsolidado } from "../cobro/cuenta-dividida.tsx"
+import dividir from "../cobro/activos/dividir.svg"
+import type { QrListo } from "../cobro/operaciones.ts"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { doc, getDoc, onSnapshot, type Firestore } from "firebase/firestore"
 import { httpsCallable, type Functions } from "firebase/functions"
 import type { FirebaseStorage } from "firebase/storage"
@@ -114,6 +117,7 @@ import {
   crearProducto,
   guardarProducto,
   leerCatalogo,
+  leerConfirmaciones,
   leerFoto,
   leerPedidos,
   quitarProducto,
@@ -124,7 +128,7 @@ import {
 } from "./repositorio.ts"
 
 type Motivo = "primera" | "tramite" | null
-type Vista = "venta" | "editar" | "producto" | "cobrar" | "efectivo" | "yaquedo" | "historial" | "qr" | "vencido" | "libre"
+type Vista = "dividir" | "partes" | "venta" | "editar" | "producto" | "cobrar" | "efectivo" | "yaquedo" | "historial" | "qr" | "vencido" | "libre"
 
 interface CobroPantalla {
   pedidoId: string
@@ -271,6 +275,24 @@ export function Nucleo({
   const galeria = useRef<HTMLInputElement>(null)
   const ahora = Date.now()
 
+  const pedidoId = pedidoCobro?.id
+  const parte = pedidoCobro?.confirmaciones?.length ?? 0
+  const generarParte = useCallback(async () => (await crearQr({ pedidoId, parte })).data as QrListo, [crearQr, pedidoId, parte])
+  const vencerParte = useCallback(async (cobroId: string) => (await vencerQr({ pedidoId, cobroId })).data as { estado: string }, [vencerQr, pedidoId])
+
+  useEffect(() => {
+    if (vista !== "partes" || !pedidoId) return
+    return onSnapshot(doc(db, "negocios", uid, "pedidos", pedidoId), snap => {
+      const datos = snap.data()
+      if (!datos) return
+      setPedidoCobro(actual => actual?.id === pedidoId ? {
+        ...actual,
+        estado: datos.estado,
+        confirmaciones: leerConfirmaciones(datos.confirmaciones),
+      } : actual)
+    }, () => setError("No se pudo actualizar el ticket. Vuelve a abrirlo desde Pendientes."))
+  }, [db, uid, pedidoId, vista])
+
   async function recargarCatalogo() {
     const datos = await leerCatalogo(db, uid)
     setCategorias(datos.categorias)
@@ -303,10 +325,18 @@ export function Nucleo({
 
   useEffect(() => {
     void recargarCatalogo()
-    void recargarPedidos()
+    let vigente = true
+    void leerPedidos(db, uid).then(lista => {
+      if (!vigente) return
+      setPedidos(lista)
+      const guardado = lista.find(p => p.montos && p.id === sessionStorage.getItem(`division-${uid}`))
+      if (guardado) { setPedidoCobro(guardado); setVista("partes") }
+      const aviso = primerAviso(lista, vistos.current)
+      if (aviso) setAvisoPago(aviso)
+    })
     const alCaer = () => setInternet(true)
     window.addEventListener("offline", alCaer)
-    return () => window.removeEventListener("offline", alCaer)
+    return () => { vigente = false; window.removeEventListener("offline", alCaer) }
     // La carga inicial baja el catálogo al abrir la venta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid])
@@ -410,13 +440,14 @@ export function Nucleo({
     setLineas((actuales) => agregarProducto(actuales, { id: producto.id, nombre: producto.nombre, precioCentavos: producto.precioCentavos }, false))
   }
 
-  async function cobrar() {
+  async function cobrar(montos?: number[]) {
     if (!exigirLinea() || lineas.length === 0) return
     setError(null)
     try {
       cobroMeta.current = { tipo: "venta", apartados: 0 }
-      const creado = await crearPedido(db, uid, lineas.map((linea) => ({ ...linea })))
+      const creado = await crearPedido(db, uid, lineas.map((linea) => ({ ...linea })), montos)
       const pedido: PedidoLeido = {
+        montos,
         id: creado.id,
         numero: creado.numero,
         tipo: "venta",
@@ -434,7 +465,8 @@ export function Nucleo({
       }
       setPedidoCobro(pedido)
       setLineas([])
-      setVista("cobrar")
+      if (montos) sessionStorage.setItem(`division-${uid}`, pedido.id)
+      setVista(montos ? "partes" : "cobrar")
       void recargarPedidos()
     } catch {
       // UI PROVISIONAL: falta en Figma el fallo al crear el pedido.
@@ -444,6 +476,13 @@ export function Nucleo({
 
   function abrirCobro(pedido: PedidoLeido) {
     cobroMeta.current = pedido.tipo === "libre" ? { tipo: "libre", apartados: piezas(lineas) } : { tipo: "venta", apartados: 0 }
+    if (pedido.montos) {
+      sessionStorage.setItem(`division-${uid}`, pedido.id)
+      setPedidoCobro(pedido)
+      setPanel(false)
+      setVista("partes")
+      return
+    }
     if (pedido.cobroActivoId && pedido.cobros.some((cobro) => cobro.id === pedido.cobroActivoId && cobro.venceEn > Date.now())) {
       setRetomar(pedido)
       return
@@ -657,8 +696,21 @@ export function Nucleo({
       })
     : null
 
+  function salirDivision() {
+    sessionStorage.removeItem(`division-${uid}`)
+    setVista("venta")
+    void recargarPedidos()
+  }
+
+  const division = pedidoCobro?.montos ? {
+    numero: pedidoCobro.numero, total: pedidoCobro.total, montos: pedidoCobro.montos, confirmadas: pedidoCobro.confirmaciones ?? [],
+  } : null
   return (
     <div className="n-app">
+      {vista === "dividir" && <DividirMonto total={ticket.total} productos={piezas(lineas)} volver={() => setVista("venta")} empezar={cobrar} />}
+      {vista === "partes" && division && (pedidoCobro?.estado === "Pagado" ?
+        <TicketConsolidado {...division} salir={salirDivision} /> :
+        <PagoDividido key={`${pedidoId}-${parte}`} generar={generarParte} vencer={vencerParte} {...division} volver={salirDivision} bancos={() => { setHojaBancos(true); void cargarBancos() }} />)}
       {vista === "venta" ? (
         <div className="n-venta">
           <section className="n-catalogo">
@@ -679,7 +731,7 @@ export function Nucleo({
               <button className="n-icono" type="button" aria-label="Buscar">
                 <Icono nombre="buscar" />
               </button>
-              <button className="n-historial" type="button" onClick={() => { setVista("historial"); setDia(fechaEnMexico(Date.now())); void recargarPedidos() }}>
+              <button className="n-boton-historial" type="button" onClick={() => { setVista("historial"); setDia(fechaEnMexico(Date.now())); void recargarPedidos() }}>
                 <Icono nombre="historial" />
                 Historial
               </button>
@@ -749,6 +801,7 @@ export function Nucleo({
             alVaciar={() => { setLineas([]); setAvisoLibre(null) }}
             alCantidad={(id, delta) => setLineas((actuales) => cambiarCantidad(actuales, id, delta))}
             alCobrar={() => void cobrar()}
+            alDividir={motivo === null && ticket.total >= 2 ? () => setVista("dividir") : undefined}
             alLibre={abrirLibre}
           />
           {panel ? (
@@ -1161,7 +1214,7 @@ export function Nucleo({
               </label>
             </div>
             <div className="n-metricas">
-              <article><span>Vendido hoy</span><strong>{pesos(totales.vendido)}</strong><small>{totales.tickets} tickets</small></article>
+              <article><span>Vendido hoy</span><strong>{pesos(totales.vendido)}</strong><small>{totales.tickets} {totales.tickets === 1 ? "ticket" : "tickets"}</small></article>
               <article>
                 <span>CoDi</span>
                 <strong>{pesos(totales.codi)}</strong>
@@ -1285,7 +1338,7 @@ export function Nucleo({
         <HojaBancos
           lista={listaBancos}
           alCerrar={() => setHojaBancos(false)}
-          alEfectivo={irAEfectivo}
+          alEfectivo={vista === "partes" ? undefined : irAEfectivo}
         />
       ) : null}
       {ayudaBanco && cobroUi ? (
@@ -1361,7 +1414,7 @@ function Ticket({
   alVaciar,
   alCantidad,
   alCobrar,
-  alLibre,
+  alLibre, alDividir,
 }: {
   lineas: LineaTicket[]
   ticket: ReturnType<typeof vistaTicket>
@@ -1370,6 +1423,7 @@ function Ticket({
   alVaciar: () => void
   alCantidad: (id: string | null, delta: number) => void
   alCobrar: () => void
+  alDividir?: () => void
   alLibre: () => void
 }) {
   return (
@@ -1407,7 +1461,10 @@ function Ticket({
           ))}
         </ul>
       )}
-      <button className="n-libre" type="button" onClick={alLibre}>Cobro libre</button>
+      <div className="div-acciones">
+        <button disabled={!alDividir} onClick={alDividir}><img src={dividir} width="20" alt=""/> Dividir cuenta</button>
+        <button onClick={alLibre}><Icono nombre="billete"/> Cobro libre</button>
+      </div>
       <footer>
         <span>Total</span>
         <strong>{pesos(ticket.total)}</strong>
@@ -1535,6 +1592,7 @@ function Detalle({ pedido, ahora, alCancelar }: { pedido: PedidoLeido; ahora: nu
         )}
       </ul>
       <p className="n-detalle-total"><span>Total</span><strong>{pesosFijos(pedido.total)}</strong></p>
+      {pedido.montos && <ul>{pedido.montos.map((m, i) => <li key={i}><span>Pago {i+1}</span><span>{pedido.confirmaciones?.[i] ? "CoDi · Pagado" : "Pendiente"}</span><b>{pesosFijos(m)}</b></li>)}</ul>}
       <dl>
         <div><dt>Método</dt><dd>{pedido.metodo === "codi" ? "CoDi · QR" : pedido.metodo === "efectivo" ? "Efectivo" : "Sin pagar"}</dd></div>
         {pago ? <div><dt>Confirmado por</dt><dd>Webhook del banco · {horaCompleta(pago.datePaid)}</dd></div> : null}

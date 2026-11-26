@@ -120,6 +120,17 @@ describe("reglas de Firestore y Storage", () => {
     await assertFails(pedido.update({ estado: "Pagado", metodo: "codi" }))
   })
 
+  it("solo el servidor puede confirmar o cerrar una cuenta dividida", async () => {
+    const pedidos = entorno.authenticatedContext("ana").firestore().collection("negocios/ana/pedidos")
+    const datos = { estado: "Pendiente", total: 20, montos: [10, 10] }
+    await assertFails(pedidos.doc("falsa").set({ ...datos, confirmaciones: [{ monto: 20 }] }))
+    const pedido = pedidos.doc("dividida")
+    await assertSucceeds(pedido.set(datos))
+    await assertFails(pedido.update({ confirmaciones: [{ monto: 10 }] }))
+    await assertFails(pedido.update({ montos: [15, 5] }))
+    await assertFails(pedido.update({ estado: "Pagado", metodo: "efectivo" }))
+  })
+
   it("permite pagar en efectivo si el pedido no estaba pagado ni cancelado", async () => {
     const ana = entorno.authenticatedContext("ana").firestore()
     const pedido = ana.collection("negocios").doc("ana").collection("pedidos").doc("p1")

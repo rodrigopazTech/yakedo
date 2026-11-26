@@ -1,3 +1,5 @@
+import type { CuentaDividida } from "./division.ts"
+
 export interface CobroResumen {
   id: string
   venceEn: number
@@ -5,7 +7,7 @@ export interface CobroResumen {
   codiQrId: string | null
 }
 
-export interface PedidoParaCobro {
+export interface PedidoParaCobro extends CuentaDividida {
   id: string
   numero: number
   estado: "Pendiente" | "Pagado" | "Cancelado"
@@ -36,5 +38,7 @@ export interface CobroNuevo {
   monto: number
   creadoEn: number
   venceEn: number
+  parte?: number
+  activoAnterior?: string | null
   seguirActivo: boolean
 }

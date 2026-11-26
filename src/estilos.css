@@ -1152,7 +1152,7 @@ button.ajustes-fila {
 }
 
 .n-pendientes,
-.n-historial,
+.n-boton-historial,
 .n-icono,
 .n-fecha-activa,
 .n-fechas button,
@@ -1195,7 +1195,7 @@ button.ajustes-fila {
   font-size: 14px;
 }
 
-.n-historial,
+.n-boton-historial,
 .n-fechas button,
 .n-fechas label {
   padding: 0 16px;
@@ -2233,3 +2233,63 @@ button.ajustes-fila {
   gap: 8px;
   align-items: center;
 }
+
+.div-acciones, .div-encabezado, .div-fila, .div-importe, .div-parte, .div-recibo, .div-reloj {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.div-acciones { padding: 12px 0; }
+.div-acciones button, .div-modo {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1;
+  border: 1px solid var(--color-border-strong); background: white; border-radius: 12px; padding: 12px 8px; font-weight: 600;
+}
+.div-acciones button:last-child { color: var(--color-accent); border-color: currentColor; }
+.div-acciones button:disabled { opacity: .45; }
+.div-pantalla { display: grid; grid-template-columns: minmax(0, 1fr) 400px; height: 100%; }
+.div-pantalla > section { overflow: auto; }
+.div-pantalla aside, .div-final section { padding: 32px; background: white; border: 1px solid var(--color-border); }
+.div-pantalla aside { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
+.div-pantalla p, .div-final p { line-height: 1.5; color: var(--color-text-secondary); margin: 0; }
+.div-pantalla h1, .div-pantalla h2, .div-final h1 { margin: 0; letter-spacing: -.035em; }
+.div-encabezado { padding: 16px; height: 80px; }
+.div-encabezado h1 { font-size: 24px; }
+.div-encabezado .boton-regresar { width: auto; }
+.div-forma { display: grid; gap: 16px; padding: 0 32px 32px; }
+.div-modo { width: 256px; margin-bottom: 8px; }
+.div-fila, .div-parte { justify-content: space-between; }
+.div-forma h2, .div-pantalla aside h2:not(.div-total) { font-size: 20px; }
+.div-importe, .div-parte { padding: 12px 16px; background: white; border: 1px solid var(--color-border); border-radius: 16px; }
+.div-importe b { border-radius: 50%; padding: 8px 14px; background: var(--color-surface-muted); }
+.div-importe span { margin-left: auto; border: 1px solid var(--color-border-strong); border-radius: 10px; padding: 10px 14px; }
+.div-importe input { width: 104px; border: none; font-weight: 600; }
+.div-pantalla footer { margin-top: auto; display: grid; gap: 16px; }
+.div-total { font-size: 56px; line-height: 1.1; }
+.div-centro { display: flex; align-items: center; flex-direction: column; gap: 9px; max-width: 520px; text-align: center; margin: 0 auto; }
+.div-centro > strong { color: var(--color-exito); }
+.div-centro > b { font-size: 20px; }
+.div-centro > p { margin-top: 16px; }
+.div-progreso { display: flex; width: 400px; gap: 4px; margin-bottom: 6px; }
+.div-progreso i { flex: 1; height: 8px; background: var(--color-border-strong); border-radius: 6px; }
+.div-progreso i[data-estado=pagado] { background: var(--color-exito); }
+.div-progreso i[data-estado=actual] { background: var(--color-accent); }
+.div-centro .n-qr-caja { width: 240px; height: 240px; margin: 0; }
+.div-centro .n-qr-caja img { width: 232px; height: 232px; }
+.div-reloj { order: 1; background: var(--color-pendiente-suave); padding: 12px 20px; border-radius: 16px; color: var(--color-pendiente); flex-direction: column; align-items: stretch; width: 400px; gap: 6px; }
+.div-reloj strong { font-size: 40px; }
+.div-parte small { display: block; margin-top: 4px; color: var(--color-text-secondary); }
+.div-parte[data-actual=true] { border-color: var(--color-marca); background: var(--color-acento-suave); }
+.div-parte em, .div-final em { border-radius: 99px; padding: 5px 12px; font-style: normal; font-size: 14px; background: var(--color-pendiente-suave); color: var(--color-pendiente); }
+.div-parte em[data-pagado=true], .div-final header em { color: var(--color-exito); background: var(--color-exito-suave); }
+.div-final { height: 100%; display: flex; justify-content: center; align-items: center; flex-direction: column; gap: 20px; overflow: auto; }
+.div-final section, .div-final button { width: 560px; }
+.div-final section { border-radius: 20px; display: grid; gap: 14px; padding: 24px 28px; max-height: 50vh; overflow: auto; }
+.div-final button { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.div-final header, .div-suma { font-size: 20px; }
+.div-recibo small { margin-left: auto; }
+.div-suma { border-top: 1px solid var(--color-border); padding-top: 12px; }
+
+.div-reloj > div { display: flex; align-items: center; gap: 10px; }
+.div-reloj progress { width: 100%; height: 6px; accent-color: var(--color-marca); }
+.div-importe { min-height: 72px; }
+.div-importe span { width: 160px; }

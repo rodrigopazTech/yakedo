@@ -1,6 +1,7 @@
 import { ErrorDeNegocio } from "../negocio/dominio/operaciones.ts"
 import { ErrorPey, type ClientePey } from "../negocio/dominio/pey.ts"
 import type { RepositorioNegocio } from "../negocio/dominio/repositorio.ts"
+import { repartoValido } from "./division.ts"
 import type { CobroGuardado, PedidoParaCobro } from "./modelo.ts"
 import { VIGENCIA_MS } from "./reloj.ts"
 import type { PagoQr, QrConsultado } from "./pey-qr.ts"
@@ -29,6 +30,7 @@ export async function crearCobroQr(
   repo: RepositorioNegocio,
   pey: ClientePey,
   reloj: () => number,
+  parte?: unknown,
 ): Promise<QrListo> {
   const pedido = await repo.leerPedidoCobro(uid, pedidoId)
   if (!pedido) throw new ErrorDeNegocio("sin-pedido", "No encontramos el pedido.")
@@ -36,6 +38,20 @@ export async function crearCobroQr(
     throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
   }
   if (pedido.total <= 0) throw new ErrorDeNegocio("datos", "El pedido no tiene total.")
+  let monto = pedido.total
+  if (pedido.montos !== undefined || parte !== undefined) {
+    if (!repartoValido(pedido.montos, pedido.total) || typeof parte !== "number" ||
+        parte !== (pedido.confirmaciones?.length ?? 0) || parte >= pedido.montos.length) {
+      throw new ErrorDeNegocio("datos", "Revisa las partes pendientes del ticket.")
+    }
+    monto = pedido.montos[parte]
+    if (pedido.cobroActivoId) {
+      const activo = await repo.leerCobroQr(uid, pedidoId, pedido.cobroActivoId)
+      if (activo && activo.estado !== "vencido") {
+        return { ...activo, cobroId: activo.id, total: monto, horaServidor: reloj(), otroCobro: false }
+      }
+    }
+  }
   const bankAccountId = await repo.bankAccountActivo(uid)
   if (!bankAccountId) {
     throw new ErrorDeNegocio("sin-cuenta", "CoDi se activa cuando tu cuenta quede lista.")
@@ -45,7 +61,7 @@ export async function crearCobroQr(
   let creado
   try {
     creado = await pey.crearQr({
-      totalCentavos: pedido.total,
+      totalCentavos: monto,
       bankAccountId,
       metadata: { negocioId: uid, pedidoId, cobroId },
     })
@@ -64,7 +80,8 @@ export async function crearCobroQr(
     cobroId,
     codiQrId: creado.codiQrId,
     qrString: creado.qrString,
-    monto: pedido.total,
+    monto,
+    ...(typeof parte === "number" ? { parte, activoAnterior: pedido.cobroActivoId } : {}),
     creadoEn,
     venceEn,
     seguirActivo: true,
@@ -77,7 +94,7 @@ export async function crearCobroQr(
     venceEn,
     horaServidor: creadoEn,
     otroCobro,
-    total: pedido.total,
+    total: monto,
     numero: pedido.numero,
   }
 }

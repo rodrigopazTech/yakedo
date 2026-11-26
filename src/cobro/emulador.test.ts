@@ -187,7 +187,7 @@ describe("transacciones en el emulador", () => {
       process.execPath,
       ["--experimental-strip-types", "scripts/sembrar-bancos-codi.ts"],
       {
-        cwd: "/workspace",
+        cwd: process.cwd(),
         env: {
           ...process.env,
           FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",

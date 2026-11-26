@@ -10,6 +10,7 @@ import {
   type Firestore,
 } from "firebase/firestore"
 import { getDownloadURL, ref, uploadBytes, type FirebaseStorage } from "firebase/storage"
+import type { PartePagada } from "../cobro/division.ts"
 import { MAXIMO_LIBRE_CENTAVOS, limitarNombre, type CobroLeido, type EstadoPedido, type MetodoPago, type PagoLeido, type PedidoLeido } from "./dominio.ts"
 
 export interface CategoriaGuardada {
@@ -50,6 +51,15 @@ function millis(valor: unknown): number {
     return (valor as { toMillis: () => number }).toMillis()
   }
   return 0
+}
+
+export function leerConfirmaciones(valor: unknown): PartePagada[] {
+  if (!Array.isArray(valor)) return []
+  return valor.map(pago => ({
+    monto: entero(pago.monto),
+    datePaid: millis(pago.datePaid),
+    transactionId: typeof pago.transactionId === "string" ? pago.transactionId : null,
+  }))
 }
 
 function negocio(db: Firestore, uid: string) {
@@ -158,7 +168,7 @@ export async function leerFoto(storage: FirebaseStorage, uid: string, productoId
   }
 }
 
-export async function crearPedido(db: Firestore, uid: string, items: ItemNuevo[]): Promise<{ id: string; numero: number }> {
+export async function crearPedido(db: Firestore, uid: string, items: ItemNuevo[], montos?: number[]): Promise<{ id: string; numero: number }> {
   const total = items.reduce((suma, item) => suma + item.precioCentavos * item.cantidad, 0)
   const contador = doc(negocio(db, uid), "contadores", "pedidos")
   const pedido = doc(collection(negocio(db, uid), "pedidos"))
@@ -169,6 +179,7 @@ export async function crearPedido(db: Firestore, uid: string, items: ItemNuevo[]
     tx.set(pedido, {
       numero: siguiente,
       tipo: "venta",
+      ...(montos ? { montos } : {}),
       concepto: null,
       items: items.map((item) => ({
         productoId: item.productoId,
@@ -329,6 +340,8 @@ export async function leerPedidos(db: Firestore, uid: string): Promise<PedidoLei
         tipo: datos.tipo === "libre" ? "libre" : "venta",
         concepto: typeof datos.concepto === "string" ? datos.concepto : null,
         items,
+        montos: datos.montos,
+        confirmaciones: leerConfirmaciones(datos.confirmaciones),
         total: entero(datos.total),
         estado: estadoPedido(datos.estado),
         creadoEn: millis(datos.creadoEn),

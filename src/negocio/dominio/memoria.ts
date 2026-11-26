@@ -1,4 +1,5 @@
 import { aplicarPago, type Registro, type TxCobro } from "../../cobro/resolucion.ts"
+import type { PartePagada } from "../../cobro/division.ts"
 import type { CobroGuardado, CobroNuevo, PedidoParaCobro } from "../../cobro/modelo.ts"
 import type { PagoQr } from "../../cobro/pey-qr.ts"
 import { codiDisponible, siguienteCuenta, type CuentaDocumento, type EstadoCuentaPey, type NegocioGuardado, type Privado } from "./cuenta.ts"
@@ -140,6 +141,8 @@ export class MemoriaNegocio implements RepositorioNegocio {
     const estado = pedido.estado
     return {
       id: pedidoId,
+      montos: pedido.montos as number[] | undefined,
+      confirmaciones: pedido.confirmaciones as PartePagada[] | undefined,
       numero: typeof pedido.numero === "number" ? pedido.numero : 0,
       estado: estado === "Pagado" || estado === "Cancelado" ? estado : "Pendiente",
       total: typeof pedido.total === "number" ? pedido.total : 0,
@@ -158,7 +161,12 @@ export class MemoriaNegocio implements RepositorioNegocio {
     const base = `negocios/${datos.uid}/pedidos/${datos.pedidoId}`
     const pedido = this.docs.get(base)
     if (!pedido) return
+    if (datos.parte !== undefined && (pedido.estado !== "Pendiente" || pedido.cobroActivoId !== datos.activoAnterior ||
+        (Array.isArray(pedido.confirmaciones) ? pedido.confirmaciones.length : 0) !== datos.parte)) {
+      throw new Error("La cuenta cambió. Retoma el cobro vigente.")
+    }
     this.docs.set(`${base}/cobros/${datos.cobroId}`, {
+      ...(datos.parte !== undefined ? { parte: datos.parte } : {}),
       codiQrId: datos.codiQrId,
       qrString: datos.qrString,
       monto: datos.monto,

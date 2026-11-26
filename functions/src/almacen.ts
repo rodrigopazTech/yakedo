@@ -179,6 +179,8 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
       const cobroActivoId = pedido.get("cobroActivoId")
       const leido: PedidoParaCobro = {
         id: pedidoId,
+        montos: pedido.get("montos"),
+        confirmaciones: pedido.get("confirmaciones"),
         numero: typeof pedido.get("numero") === "number" ? pedido.get("numero") : 0,
         estado: estado === "Pagado" || estado === "Cancelado" ? estado : "Pendiente",
         total: typeof pedido.get("total") === "number" ? pedido.get("total") : 0,
@@ -203,11 +205,16 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
       const cobroRef = pedidoRef.collection("cobros").doc(datos.cobroId)
       await db.runTransaction(async (tx) => {
         const pedido = await tx.get(pedidoRef)
-        if (!pedido.exists) return
+        if (!pedido.exists) throw new Error("Pedido inexistente")
+        if (datos.parte !== undefined && (pedido.get("estado") !== "Pendiente" || pedido.get("cobroActivoId") !== datos.activoAnterior ||
+            (pedido.get("confirmaciones")?.length ?? 0) !== datos.parte)) {
+          throw new Error("La cuenta cambió. Retoma el cobro vigente.")
+        }
         tx.set(cobroRef, {
           codiQrId: datos.codiQrId,
           qrString: datos.qrString,
           monto: datos.monto,
+          ...(datos.parte !== undefined ? { parte: datos.parte } : {}),
           creadoEn: Timestamp.fromMillis(datos.creadoEn),
           venceEn: Timestamp.fromMillis(datos.venceEn),
           estado: "activo",
