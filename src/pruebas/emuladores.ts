@@ -34,7 +34,8 @@ export async function setup(): Promise<void> {
     "npx",
     ["firebase", "emulators:start", "--only", "auth,firestore,storage", "--project", "yakedo-pos"],
     {
-      cwd: "/workspace",
+      cwd: process.cwd(),
+        shell: true,
       detached: true,
       stdio: "ignore",
       env: { ...process.env, CI: "1" },

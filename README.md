@@ -6,6 +6,16 @@ Es una aplicación web (React, Vite y TypeScript, con Firebase), pensada primero
 
 La spec aprobada del núcleo está en [`openspec/changes/nucleo-yakedo`](openspec/changes/nucleo-yakedo). Rodrigo la aprobó el 21 de noviembre de 2026 a las 23:13 (America/Mexico_City).
 
+## Decisión de Stack y Justificación
+
+* **App Web (React 19 + Vite + TypeScript):** Se optó por una aplicación web responsiva diseñada primero para tablet horizontal y escritorio, descartando Capacitor/APK nativo. Esto garantiza que los jueces del Hackatón México y cualquier usuario puedan acceder a la demo de inmediato mediante una URL pública sin fricciones de instalación o firmas de binarios.
+* **Firebase (BaaS y Serverless):**
+  * **Auth:** Autenticación por SMS (teléfono a 10 dígitos) y acceso con Google. *Nota:* Para el entorno de producción, el envío de SMS reales requiere una cuenta con plan Blaze (pago por uso) en Firebase. En desarrollo local, el emulador simula los códigos sin costo.
+  * **Firestore:** Base de datos NoSQL en tiempo real con aislamiento de datos por negocio (`/negocios/{negocioId}`) asegurado mediante reglas de seguridad.
+  * **Cloud Functions:** Backend serverless en Node.js que actúa como intermediario seguro con la API de Pey, protegiendo las credenciales (`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`) fuera del alcance del navegador.
+  * **Firebase Storage:** Almacenamiento seguro de fotografías del catálogo de productos.
+  * **Firebase Hosting:** Distribución global de la SPA estática mediante CDN.
+
 ## Requisitos
 
 - Node.js 22 o posterior
@@ -25,7 +35,16 @@ npm install --prefix functions
 
 Copia `.env.example` a `.env.local` y llena la configuración web de Firebase en tu máquina. Los seis valores `VITE_` salen de la consola de Firebase del proyecto `yakedo-pos`. Sin ese archivo la pantalla de prueba igual abre: el cliente solo inicia Firebase cuando los seis están presentes.
 
+```bash
+cp .env.example .env.local
+```
+
 La llave de Pey (`PEY_API_KEY`) y el secreto del webhook (`PEY_WEBHOOK_SECRET`) se guardan en Firebase Secret Manager. En el repositorio solo aparecen los nombres.
+
+```bash
+firebase functions:secrets:set PEY_API_KEY
+firebase functions:secrets:set PEY_WEBHOOK_SECRET
+```
 
 ## Desarrollo
 
@@ -49,13 +68,13 @@ npm run emuladores
 | Servicio   | Dirección              |
 | ---------- | ---------------------- |
 | Interfaz   | http://127.0.0.1:4000  |
-| Hosting    | http://127.0.0.1:5000  |
+| Hosting    | http://127.0.0.1:5002  |
 | Functions  | http://127.0.0.1:5001  |
 | Firestore  | 127.0.0.1:8080         |
 | Auth       | 127.0.0.1:9099         |
 | Storage    | 127.0.0.1:9199         |
 
-Hosting reescribe todas las rutas a `index.html` (SPA). Las reglas de Firestore y de Storage niegan todo acceso hasta la tarea 1.6.
+Hosting reescribe todas las rutas a `index.html` (SPA). Las reglas de Firestore y de Storage aíslan los datos por comercio.
 
 ## Compilar
 
@@ -64,6 +83,25 @@ npm run build
 ```
 
 Compila la web (`tsc` y Vite) y las Cloud Functions (`functions/`, salida en `functions/lib`, ignorada por git).
+
+## Publicación (Firebase Hosting)
+
+El sitio productivo se encuentra desplegado en Firebase Hosting en la URL pública accesible para los jueces:
+
+* **URL Pública:** [https://yakedo-pos.web.app](https://yakedo-pos.web.app) (o [https://yakedo-pos.firebaseapp.com](https://yakedo-pos.firebaseapp.com))
+
+Para compilar y publicar los cambios de la web:
+
+```bash
+npm run build
+firebase deploy --only hosting
+```
+
+Para desplegar reglas, índices o funciones completas:
+
+```bash
+firebase deploy
+```
 
 ## Pruebas
 
