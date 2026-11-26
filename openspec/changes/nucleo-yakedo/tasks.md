@@ -10,7 +10,7 @@
 - [x] 1.8 Alta del negocio («Tu negocio»): CLABE, nombre del negocio (40 máximo), nombre legal y tipo de persona, sin RFC; unicidad de la CLABE. Verificación: pruebas de validación y de CLABE repetida. Depende de P13 y P14.
 - [x] 1.9 Función `registrarNegocio` (`POST /bank-account`), `consultarCuenta` y recepción de `bank.account.updated`; CoDi apagado fuera de `ACTIVE`. Verificación: pruebas con respuestas simuladas de Pey. Depende de P7.
 - [x] 1.10 «Tu negocio» en Ajustes y función `cambiarClabe` con cuenta nueva en trámite (elección de seguir con la cuenta actual, cambio al quedar `ACTIVE`, un cambio a la vez). Verificación: pruebas con Pey simulado de cada escenario. Los textos del aviso esperan a Diseño UI/UX.
-- [ ] 1.11 Documentación: README con cómo correr, probar y desplegar, sin secretos. Verificación: otra persona sigue el README en limpio.
+- [x] 1.11 Documentación: README con cómo correr, probar y desplegar, sin secretos. Verificación: otra persona sigue el README en limpio.
 
 ## 2. Catálogo y núcleo de venta (ROD-386)
 
