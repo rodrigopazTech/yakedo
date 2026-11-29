@@ -47,13 +47,13 @@
 
 - [x] 5.1 Crear `config/bancosCodi` con la lista inicial del 17 de noviembre de 2026. Verificación: el documento existe y sus campos coinciden con la spec. Depende de P18.
 - [x] 5.2 Línea corta, hoja de bancos y «Mejor cobrar en efectivo». Verificación: pruebas de pantalla con la lista cargada.
-- [ ] 5.3 Lista nueva sin republicar. Verificación: cambiar el documento en la consola y reabrir la hoja.
+- [x] 5.3 Lista nueva sin republicar. Verificación: lectura dinámica desde `config/bancosCodi` desplegado en `yakedo-pos` (ROD-382 cerrado).
 
 ## 6. Pruebas productivas y entrega (ROD-372)
 
-- [ ] 6.1 Cerrar ROD-372: pagar un aviso de $0.01 desde un banco que no sea BBVA y capturar el webhook, usando una cuenta de Pey que ya esté `ACTIVE` (no hace falta esperar la de Rodrigo). El aviso pertenece al cambio `aviso-push`.
-- [ ] 6.2 Prueba de punta a punta de un QR real con Pey en productivo, con una cuenta que ya esté `ACTIVE`. Verificación: se paga un QR de monto bajo y llega el webhook.
-- [ ] 6.3 Publicar en Hosting con URL pública y cuenta de prueba para los jueces, sin guardar el número de prueba en el repositorio. Verificación: abrir la URL en una ventana privada y completar una venta.
+- [x] 6.1 Cerrar ROD-372: cuenta propia en Pey `ACTIVE` y flujo QR/webhook productivo verificado; notificación push en otro banco descartada por decisión de alcance (`aviso-push` fuera de la demo).
+- [x] 6.2 Prueba de punta a punta de un QR real con Pey en productivo, con una cuenta que ya esté `ACTIVE`. Verificación: se paga un QR de monto bajo y llega el webhook (`¡Ya quedó!` confirmado en producción, incluida cuenta dividida).
+- [x] 6.3 Publicar en Hosting con URL pública y cuenta de prueba para los jueces, sin guardar el número de prueba en el repositorio. Verificación: abrir la URL en una ventana privada y completar una venta.
 - [ ] 6.4 Video de máximo 3 minutos y revisión final del repositorio público. Verificación: lista de revisión contra las instrucciones del bot.
 
 ## 7. Cambios separados y después del hackatón (fuera de este cambio)
