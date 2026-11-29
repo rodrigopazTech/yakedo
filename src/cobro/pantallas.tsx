@@ -11,6 +11,7 @@ import {
   vistaVencido,
 } from "./vistas.ts"
 import { etiquetaLibre, formatoNumero, pesos, type PedidoLeido } from "../venta/dominio.ts"
+import iconoRegresar from "../acceso/activos/icono-regresar.svg"
 
 export function PantallaQr({
   numero,
@@ -24,7 +25,8 @@ export function PantallaQr({
   destacados,
   detalle = null,
   qrString,
-  alVolver,
+  alRegresar,
+  alVerTicket,
   alBancos,
   alAyuda,
 }: {
@@ -39,7 +41,8 @@ export function PantallaQr({
   destacados: string[]
   detalle?: string | null
   qrString: string
-  alVolver: () => void
+  alRegresar: () => void
+  alVerTicket: () => void
   alBancos: () => void
   alAyuda: () => void
 }) {
@@ -48,29 +51,39 @@ export function PantallaQr({
   return (
     <main className="n-qr">
       <header className="n-encabezado">
-        <button className="boton-regresar" type="button" onClick={alVolver}>
-          {vista.verTicket}
+        <button className="boton-regresar" type="button" onClick={alRegresar}>
+          <img src={iconoRegresar} alt="" width={22} height={22} />
+          Regresar
         </button>
         <div>
           <h1>{vista.titulo}</h1>
           <p>{vista.subtitulo}</p>
         </div>
+        <button className="boton-regresar n-qr-ver-ticket" type="button" onClick={alVerTicket}>
+          {vista.verTicket}
+        </button>
       </header>
-      <p className="n-total-cobrar"><span>{vista.totalEtiqueta}</span><strong>{vista.total}</strong></p>
-      <QrCoDi valor={qrString} />
-      <p className="n-qr-linea">{vista.linea}</p>
-      <button className="n-qr-enlace" type="button" onClick={alBancos}>{vista.bancos}</button>
-      <p className="n-qr-indica">{vista.indicacion}</p>
-      <div className="n-reloj" aria-live="polite">
-        <strong>{vista.reloj}</strong>
-        <span> para pagar · vence {vista.vence}</span>
-        <i style={{ width: `${avance}%` }} />
+      <div className="n-qr-cuerpo">
+        <section className="n-qr-principal">
+          <p className="n-total-cobrar"><span>{vista.totalEtiqueta}</span><strong>{vista.total}</strong></p>
+          <QrCoDi valor={qrString} />
+          <div className="n-reloj" aria-live="polite">
+            <strong>{vista.reloj}</strong>
+            <span> para pagar · vence {vista.vence}</span>
+            <i style={{ width: `${avance}%` }} />
+          </div>
+        </section>
+        <aside className="n-qr-guia">
+          <p className="n-qr-linea">{vista.linea}</p>
+          <button className="n-qr-enlace" type="button" onClick={alBancos}>{vista.bancos}</button>
+          <p className="n-qr-indica">{vista.indicacion}</p>
+          {vista.mismo ? <p className="n-qr-nota">{vista.mismo}</p> : null}
+          {vista.otro ? <p className="n-qr-nota">{vista.otro}</p> : null}
+          <p className="n-qr-advierte">{vista.advertencia}</p>
+          {/* UI PROVISIONAL: falta en Figma el enlace en el marco 192:3413; el diálogo sí está en 31:466. */}
+          <button className="n-qr-enlace" type="button" onClick={alAyuda}>{vista.ayuda}</button>
+        </aside>
       </div>
-      {vista.mismo ? <p className="n-qr-nota">{vista.mismo}</p> : null}
-      {vista.otro ? <p className="n-qr-nota">{vista.otro}</p> : null}
-      <p className="n-qr-advierte">{vista.advertencia}</p>
-      {/* UI PROVISIONAL: falta en Figma el enlace en el marco 192:3413; el diálogo sí está en 31:466. */}
-      <button className="n-qr-enlace" type="button" onClick={alAyuda}>{vista.ayuda}</button>
     </main>
   )
 }
@@ -92,7 +105,10 @@ export function PantallaVencido({
   return (
     <main className="n-qr n-vencido">
       <header className="n-encabezado">
-        <button className="boton-regresar" type="button" onClick={alCarrito}>{vista.regresar}</button>
+        <button className="boton-regresar" type="button" onClick={alCarrito}>
+          <img src={iconoRegresar} alt="" width={22} height={22} />
+          {vista.regresar}
+        </button>
         <div>
           <h1>{vista.titulo}</h1>
           <p>{vista.subtitulo}</p>

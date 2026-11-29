@@ -2097,8 +2097,10 @@ button.ajustes-fila {
 }
 
 .n-qr {
-  min-height: 100%;
-  padding: 16px 24px 32px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 24px 20px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2107,7 +2109,53 @@ button.ajustes-fila {
 }
 
 .n-qr .n-encabezado {
+  flex: 0 0 auto;
   align-self: stretch;
+  height: 72px;
+  padding: 0;
+  text-align: left;
+}
+
+.n-qr-ver-ticket {
+  margin-left: auto;
+  padding: 0 18px;
+}
+
+.n-qr-cuerpo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+  width: min(980px, 100%);
+  margin: 0 auto;
+}
+
+.n-qr-principal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  flex: 0 0 auto;
+}
+
+.n-qr .n-total-cobrar {
+  margin: 0;
+}
+
+.n-qr .n-total-cobrar strong {
+  font-size: 48px;
+  line-height: 54px;
+}
+
+.n-qr-guia {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  max-width: 440px;
+  text-align: left;
 }
 
 .n-qr h1,
@@ -2120,26 +2168,31 @@ button.ajustes-fila {
 .n-qr-caja {
   display: grid;
   place-items: center;
-  width: 286px;
-  height: 286px;
-  margin: 8px 0;
+  width: 280px;
+  height: 280px;
+  margin: 0;
   border-radius: 20px;
   background: #fff;
   box-shadow: 0 8px 24px rgba(28, 25, 21, 0.06);
 }
 
 .n-qr-caja img {
-  width: 250px;
-  height: 250px;
+  width: 248px;
+  height: 248px;
 }
 
 .n-qr-linea,
 .n-qr-indica,
 .n-qr-advierte {
-  max-width: 520px;
-  margin: 8px 0;
+  max-width: 440px;
+  margin: 0;
   color: var(--color-tinta);
-  line-height: 1.4;
+  line-height: 1.45;
+}
+
+.n-qr-linea {
+  font-size: 18px;
+  font-weight: 600;
 }
 
 .n-qr-indica,
@@ -2149,6 +2202,7 @@ button.ajustes-fila {
 }
 
 .n-qr-enlace {
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--color-marca);
@@ -2158,9 +2212,9 @@ button.ajustes-fila {
 
 .n-reloj {
   position: relative;
-  width: min(400px, 100%);
-  margin: 12px 0;
-  padding: 16px 18px 20px;
+  width: min(360px, 100%);
+  margin: 0;
+  padding: 14px 18px 18px;
   overflow: hidden;
   border-radius: 16px;
   background: var(--color-acento-suave);
@@ -2186,12 +2240,23 @@ button.ajustes-fila {
 }
 
 .n-qr-nota {
-  width: min(400px, 100%);
-  margin: 8px 0;
+  width: 100%;
+  margin: 0;
   padding: 12px 16px;
+  border: 1px solid var(--color-borde);
   border-radius: 12px;
   background: #fff;
-  box-shadow: var(--sombra-toast);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.n-dialogo .n-reloj {
+  width: 100%;
+  margin: 12px 0;
+}
+
+.n-vencido {
+  gap: 12px;
 }
 
 .n-vencido .boton-principal,

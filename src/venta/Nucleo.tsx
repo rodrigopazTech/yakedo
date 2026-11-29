@@ -266,6 +266,7 @@ export function Nucleo({
   const [queEs, setQueEs] = useState(false)
   const [verTicket, setVerTicket] = useState(false)
   const [falloQr, setFalloQr] = useState(false)
+  const [creandoQr, setCreandoQr] = useState(false)
   const [avisoPago, setAvisoPago] = useState<AvisoPago | null>(null)
   const vistos = useRef(new Set<string>())
   const consultado = useRef<string | null>(null)
@@ -598,8 +599,9 @@ export function Nucleo({
   }
 
   async function elegirCodi() {
-    if (!pedidoCobro || !exigirLinea() || motivo !== null) return
+    if (!pedidoCobro || !exigirLinea() || motivo !== null || creandoQr) return
     setFalloQr(false)
+    setCreandoQr(true)
     try {
       const resultado = await crearQr({ pedidoId: pedidoCobro.id })
       const datos = resultado.data as {
@@ -629,6 +631,8 @@ export function Nucleo({
       void recargarPedidos()
     } catch {
       setFalloQr(true)
+    } finally {
+      setCreandoQr(false)
     }
   }
 
@@ -1087,7 +1091,7 @@ export function Nucleo({
               <strong>{cobrarVista.efectivo}</strong>
               <span>{cobrarVista.efectivoAyuda}</span>
             </button>
-            <button className={cobrarVista.codiHabilitado ? "n-metodo" : "n-metodo n-metodo-apagado"} type="button" disabled={!cobrarVista.codiHabilitado} onClick={() => void elegirCodi()}>
+            <button className={cobrarVista.codiHabilitado && !creandoQr ? "n-metodo" : "n-metodo n-metodo-apagado"} type="button" disabled={!cobrarVista.codiHabilitado || creandoQr} onClick={() => void elegirCodi()}>
               <Icono nombre="qr" tamano={40} />
               {cobrarVista.codiPastilla ? <em>{cobrarVista.codiPastilla}</em> : null}
               <strong>{cobrarVista.codi}</strong>
@@ -1162,7 +1166,8 @@ export function Nucleo({
           destacados={listaBancos.destacados}
           detalle={pedidoCobro.tipo === "libre" ? etiquetaLibre(pedidoCobro.concepto) : null}
           qrString={cobroUi.qrString}
-          alVolver={() => setVerTicket(true)}
+          alRegresar={() => { setVerTicket(false); setVista("venta"); void recargarPedidos() }}
+          alVerTicket={() => setVerTicket(true)}
           alBancos={() => { setHojaBancos(true); void cargarBancos() }}
           alAyuda={() => setAyudaBanco(true)}
         />
