@@ -16,7 +16,7 @@ import { crearServicioFirebase } from "./servicio-firebase.ts"
 import type { ServicioAuth } from "./tipos.ts"
 
 const PROYECTO = "yakedo-pos"
-const HOST = "http://127.0.0.1:9099"
+const HOST = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`
 const CLAVE = "demo-yakedo"
 
 let proceso: ChildProcess | null = null

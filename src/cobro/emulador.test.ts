@@ -7,7 +7,7 @@ import type { PagoQr } from "./pey-qr.ts"
 
 const ejecutar = promisify(execFile)
 
-process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080"
+process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080"
 process.env.GCLOUD_PROJECT = "yakedo-pos"
 
 const require = createRequire(new URL("../../functions/package.json", import.meta.url))
@@ -190,7 +190,7 @@ describe("transacciones en el emulador", () => {
         cwd: process.cwd(),
         env: {
           ...process.env,
-          FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
+          FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST,
           GCLOUD_PROJECT: "yakedo-pos",
         },
       },

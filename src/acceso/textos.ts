@@ -83,7 +83,6 @@ export const TEXTO_TERMINOS = "Términos"
 
 export const TEXTO_AVISO_PRIVACIDAD = "Aviso de privacidad"
 
-// TEXTO PROVISIONAL: falta en Figma el correo mal escrito
 export const TEXTO_CORREO_INVALIDO = "Revisa el correo. Falta algo."
 
 export function textoTuCuenta(correo: string): string {

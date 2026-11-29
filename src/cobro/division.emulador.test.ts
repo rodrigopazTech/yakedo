@@ -7,7 +7,7 @@ import { repartoIgual, repartoValido } from "./division.ts"
 import { fechaEnMexico, totalesDelDia, type PedidoLeido } from "../venta/dominio.ts"
 
 const require = createRequire(new URL("../../functions/package.json", import.meta.url))
-process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080"
+process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080"
 
 it("reparte el residuo en centavos y rechaza partes inválidas", () => {
   expect(repartoIgual(12200, 3)).toEqual([4067, 4067, 4066])

@@ -234,7 +234,7 @@ describe("diseño y sesión en el cliente", () => {
     expect(pantallas).not.toContain("Pedir otro código")
     expect(pantallas).not.toContain("Cafetería La Esquina")
     expect(pantallas).not.toContain("UI PROVISIONAL")
-    expect(textosFuente).toContain("TEXTO PROVISIONAL: falta en Figma el correo mal escrito")
+    expect(textosFuente).toContain("Revisa el correo. Falta algo.")
     expect(estilos).toContain("--sombra-dialogo: 0 8px 24px 0 rgba(28, 25, 21, 0.18)")
     expect(estilos).toContain("--sombra-toast: 0 6px 20px rgba(0, 0, 0, 0.2)")
   })

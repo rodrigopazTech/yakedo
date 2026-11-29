@@ -5,6 +5,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { formatoNumero } from "../venta/dominio.ts"
 import { crearPedido } from "../venta/repositorio.ts"
 
+const puertoStorage = Number(process.env.FIREBASE_STORAGE_EMULATOR_HOST?.split(":").pop() ?? 9199)
+const puertoFirestore = Number(process.env.FIRESTORE_EMULATOR_HOST?.split(":").pop() ?? 8080)
+
 const PROYECTO = "yakedo-pos"
 let entorno: RulesTestEnvironment
 
@@ -23,18 +26,18 @@ async function esperarPuerto(puerto: number): Promise<void> {
 }
 
 beforeAll(async () => {
-  await esperarPuerto(8080)
-  await esperarPuerto(9199)
+  await esperarPuerto(puertoFirestore)
+  await esperarPuerto(puertoStorage)
   entorno = await initializeTestEnvironment({
     projectId: PROYECTO,
     firestore: {
       host: "127.0.0.1",
-      port: 8080,
+      port: puertoFirestore,
       rules: readFileSync(new URL("../../firestore.rules", import.meta.url), "utf8"),
     },
     storage: {
       host: "127.0.0.1",
-      port: 9199,
+      port: puertoStorage,
       rules: readFileSync(new URL("../../storage.rules", import.meta.url), "utf8"),
     },
   })
