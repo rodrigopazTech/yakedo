@@ -2,8 +2,10 @@ import { useMemo } from "react";
 import { Acceso } from "./acceso/Acceso.tsx";
 import { leerCobroActivo } from "./acceso/sesion.ts";
 import { servicioDeAuth } from "./firebase.ts";
+import { esRutaLanding } from "./landing/datos.ts";
+import { Landing } from "./landing/Landing.tsx";
 
-export default function App() {
+function AplicacionPos() {
   const servicio = useMemo(() => servicioDeAuth(), []);
   const hayCobroActivo = useMemo(
     () => leerCobroActivo(window.location.search),
@@ -11,4 +13,12 @@ export default function App() {
   );
 
   return <Acceso servicio={servicio} hayCobroActivo={hayCobroActivo} />;
+}
+
+export default function App() {
+  if (esRutaLanding(window.location.pathname)) {
+    return <Landing />;
+  }
+
+  return <AplicacionPos />;
 }
