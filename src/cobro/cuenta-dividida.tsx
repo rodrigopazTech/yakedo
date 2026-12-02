@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react"
 import { formatoNumero, horaMexico, pesosFijos, reloj } from "../venta/dominio.ts"
-import { Icono } from "../venta/iconos.tsx"
+import { GiroQr, Icono } from "../venta/iconos.tsx"
 import marca from "../acceso/activos/icono-yakedo.svg"
 import ayuda from "../negocio/activos/icono-ayuda.svg"
 import iconoReloj from "../negocio/activos/icono-reloj.svg"
 import regresar from "../acceso/activos/icono-regresar.svg"
-import { repartoIgual, repartoValido, type PartePagada } from "./division.ts"
+import { indicesPagados, MAX_PARTES, repartoIgual, repartoValido, type PartePagada } from "./division.ts"
 import { QrCoDi } from "./qr-imagen.tsx"
 import { LISTA_INICIAL, lineaBancos } from "./bancos.ts"
 import { TEXTO_INDICACION } from "./vistas.ts"
 import type { QrListo } from "./operaciones.ts"
 
-function Encabezado({ titulo, detalle, volver }: { titulo: string; detalle: string; volver: () => void }) {
+function Encabezado({ titulo, detalle, volver, alAjustes }: { titulo: string; detalle: string; volver: () => void; alAjustes?: () => void }) {
   return (
     <header className="div-encabezado">
       <button className="boton-regresar" onClick={volver}>
@@ -22,6 +22,11 @@ function Encabezado({ titulo, detalle, volver }: { titulo: string; detalle: stri
         <h1>{titulo}</h1>
         <p>{detalle}</p>
       </div>
+      {alAjustes ? (
+        <button className="n-icono n-ajustes-cobro" type="button" aria-label="Ajustes" onClick={alAjustes}>
+          <Icono nombre="ajustes" tamano={24} />
+        </button>
+      ) : null}
     </header>
   )
 }
@@ -29,13 +34,17 @@ function Encabezado({ titulo, detalle, volver }: { titulo: string; detalle: stri
 export function DividirMonto({
   total,
   productos,
+  detalle,
   volver,
   empezar,
+  alAjustes,
 }: {
   total: number
   productos: number
+  detalle?: string
   volver: () => void
   empezar: (montos: number[]) => Promise<void>
+  alAjustes?: () => void
 }) {
   const repartir = (n: number) => repartoIgual(total, n).map((m) => (m / 100).toFixed(2))
   const [textos, editar] = useState(() => repartir(2))
@@ -52,8 +61,9 @@ export function DividirMonto({
       <section>
         <Encabezado
           titulo="Dividir cuenta"
-          detalle={`Ticket actual · ${productos} productos`}
+          detalle={detalle ?? `Ticket actual · ${productos} productos`}
           volver={volver}
+          alAjustes={alAjustes}
         />
         <div className="div-forma">
           <strong className="div-modo">Por monto</strong>
@@ -70,7 +80,7 @@ export function DividirMonto({
               {textos.length}
               <button
                 aria-label="Un pago más"
-                disabled={textos.length >= total}
+                disabled={textos.length >= Math.min(total, MAX_PARTES)}
                 onClick={() => editar(repartir(textos.length + 1))}
               >
                 <Icono nombre="mas" />
@@ -168,8 +178,36 @@ export function TicketConsolidado({
 }
 
 interface OperacionesParte {
-  generar: () => Promise<QrListo>
+  generar: (parte: number) => Promise<QrListo>
   vencer: (id: string) => Promise<{ estado: string }>
+}
+
+interface CobroVisible {
+  id: string
+  parte?: number | null
+  qrString?: string | null
+  creadoEn: number
+  venceEn: number
+  estado?: string
+}
+
+interface Ranura {
+  qr: QrListo | null
+  recibidoEn: number
+  generando: boolean
+  error: string
+}
+
+const VIGENCIA_VISIBLE = 360_000
+
+function medidaQr(pagos: number): { tarjeta: number; qr: number; giro: 48 | 80 } {
+  if (pagos <= 2) return { tarjeta: 288, qr: 264, giro: 80 }
+  if (pagos === 3) return { tarjeta: 240, qr: 216, giro: 80 }
+  return { tarjeta: 196, qr: 172, giro: 48 }
+}
+
+function quedaDe(qr: QrListo, recibidoEn: number, ahora: number): number {
+  return Math.max(0, qr.venceEn - qr.horaServidor - (ahora - recibidoEn))
 }
 
 export function PagoDividido({
@@ -177,142 +215,246 @@ export function PagoDividido({
   total,
   montos,
   confirmadas,
+  detalle,
+  cobros = [],
   volver,
   bancos,
   generar,
   vencer,
+  alAjustes,
+  alUnSoloPago,
+  unificando,
 }: Division &
   OperacionesParte & {
+    detalle?: string
+    cobros?: CobroVisible[]
     volver: () => void
     bancos: () => void
+    alAjustes?: () => void
+    alUnSoloPago?: () => void
+    unificando?: boolean
   }) {
-  const { qr, restante, error, reintentar } = useIntentoParte(generar, vencer)
-  const estado = error || (!qr ? "Generando QR…" : restante > 0 ? "QR en pantalla" : "Consultando el pago…")
-  const indice = confirmadas.length
+  const pagados = indicesPagados(confirmadas)
+  const medida = medidaQr(montos.length)
+  const primera = Math.max(0, montos.findIndex((_, indice) => !pagados.has(indice)))
+  const [activa, setActiva] = useState(primera)
+  const [ahora, setAhora] = useState(() => Date.now())
+  const [ranuras, setRanuras] = useState<Ranura[]>(() => montos.map(() => ({ qr: null, recibidoEn: 0, generando: false, error: "" })))
+  const pedidos = useRef(new Map<number, Promise<void>>())
+  const vencidos = useRef(new Set<string>())
+
+  function guardarRanura(indice: number, cambio: Partial<Ranura>) {
+    setRanuras((actual) => actual.map((ranura, i) => (i === indice ? { ...ranura, ...cambio } : ranura)))
+  }
+
+  function pedir(indice: number) {
+    const previa = pedidos.current.get(indice)
+    if (previa) return previa
+    guardarRanura(indice, { generando: true, error: "" })
+    const trabajo = generar(indice)
+      .then((qr) => {
+        guardarRanura(indice, { qr, recibidoEn: Date.now(), generando: false, error: "" })
+      })
+      .catch(() => {
+        guardarRanura(indice, { generando: false, error: "No se pudo crear el cobro" })
+      })
+      .finally(() => {
+        pedidos.current.delete(indice)
+      })
+    pedidos.current.set(indice, trabajo)
+    return trabajo
+  }
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setAhora(Date.now()), 500)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    setRanuras((actual) => {
+      let cambio = false
+      const siguiente = actual.map((ranura, indice) => {
+        if (ranura.qr || pagados.has(indice)) return ranura
+        const cobro = cobros.find((item) => item.parte === indice && item.qrString && item.estado !== "pagado" && item.estado !== "vencido" && item.venceEn > Date.now())
+        if (!cobro?.qrString) return ranura
+        cambio = true
+        return {
+          qr: {
+            cobroId: cobro.id,
+            codiQrId: "",
+            qrString: cobro.qrString,
+            creadoEn: cobro.creadoEn,
+            venceEn: cobro.venceEn,
+            horaServidor: Date.now(),
+            otroCobro: false,
+            total: montos[indice] ?? 0,
+            numero,
+          },
+          recibidoEn: Date.now(),
+          generando: false,
+          error: "",
+        }
+      })
+      return cambio ? siguiente : actual
+    })
+  }, [cobros, montos, numero, pagados])
+
+  useEffect(() => {
+    if (pagados.has(activa)) {
+      const siguiente = montos.findIndex((_, indice) => !pagados.has(indice))
+      if (siguiente >= 0) setActiva(siguiente)
+    }
+  }, [activa, montos, pagados])
+
+  useEffect(() => {
+    if (pagados.has(activa)) return
+    const ranura = ranuras[activa]
+    if (!ranura || ranura.qr || ranura.generando || ranura.error) return
+    void pedir(activa)
+    // pedir usa el estado de la ranura activa; no debe rehacerse en cada tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activa, pagados, ranuras])
+
+  useEffect(() => {
+    const ranura = ranuras[activa]
+    if (!ranura?.qr) return
+    if (quedaDe(ranura.qr, ranura.recibidoEn, ahora) > 0 || vencidos.current.has(ranura.qr.cobroId)) return
+    vencidos.current.add(ranura.qr.cobroId)
+    const cobroId = ranura.qr.cobroId
+    void vencer(cobroId).finally(() => {
+      guardarRanura(activa, { qr: null, error: "El cobro venció" })
+    })
+  }, [activa, ahora, ranuras, vencer])
+
+  const activaRanura = ranuras[activa]
+  const restanteActivo = activaRanura?.qr ? quedaDe(activaRanura.qr, activaRanura.recibidoEn, ahora) : VIGENCIA_VISIBLE
+  const hayQrVivo = ranuras.some((ranura) => ranura.qr && quedaDe(ranura.qr, ranura.recibidoEn, ahora) > 0)
+  const faltan = montos.reduce((suma, monto, indice) => suma + (pagados.has(indice) ? 0 : monto), 0)
+  const conteo = pagados.size
+
   return (
     <main className="div-pantalla">
       <section>
         <Encabezado
           titulo="Cuenta dividida"
-          detalle={`Ticket ${formatoNumero(numero)} · ${pesosFijos(total)}`}
+          detalle={detalle ?? `Ticket ${formatoNumero(numero)} · ${pesosFijos(total)}`}
           volver={volver}
+          alAjustes={alAjustes}
         />
-        <div className="div-centro">
-          <strong>
-            {indice} de {montos.length} pagado{indice > 1 ? "s" : ""}
+        <div className="div-mosaico">
+          <strong data-pagado={conteo > 0}>
+            {conteo} de {montos.length} pagado{conteo > 1 ? "s" : ""}
           </strong>
-          <div className="div-progreso">
-            {montos.map((_, i) => (
-              <i key={i} data-estado={i < indice ? "pagado" : i === indice ? "actual" : ""} />
+          <div className="div-progreso" style={{ width: 400 }}>
+            {montos.map((_, indice) => (
+              <i key={indice} data-estado={pagados.has(indice) ? "pagado" : indice === activa ? "actual" : ""} />
             ))}
           </div>
-          <b>
-            Pago {indice + 1} de {montos.length}
-          </b>
-          <h2 className="div-total">{pesosFijos(montos[indice])}</h2>
-          {error ? (
-            <div role="alert">
-              <h2>{error}</h2>
-              <button className="boton-secundario" onClick={reintentar}>
-                Reintentar pago {indice + 1}
-              </button>
-            </div>
-          ) : qr && restante > 0 ? (
-            <>
-              <QrCoDi key={qr.cobroId} valor={qr.qrString} />
-              <div className="div-reloj">
-                <div>
-                  <img src={iconoReloj} alt="" width="28" />
-                  <strong>{reloj(restante)}</strong> para el pago {indice + 1}
-                </div>
-                <progress aria-label="Tiempo restante" value={restante} max={qr.venceEn - qr.creadoEn} />
-              </div>
-            </>
-          ) : (
-            <p role="status">{estado}</p>
-          )}
-          <b>{lineaBancos(LISTA_INICIAL.destacados)}</b>
-          <button className="n-vaciar" onClick={bancos}>
+          <div className="div-qrs">
+            {montos.map((monto, indice) => {
+              const ranura = ranuras[indice] ?? { qr: null, recibidoEn: 0, generando: false, error: "" }
+              const pagado = pagados.has(indice)
+              const esActiva = indice === activa && !pagado
+              const generando = esActiva && ranura.generando && !ranura.qr
+              const visible = esActiva && ranura.qr && quedaDe(ranura.qr, ranura.recibidoEn, ahora) > 0
+              const estado = pagado ? "pagado" : generando ? "generando" : visible ? "activo" : "bloqueado"
+              return (
+                <article className="div-qr" data-estado={estado} style={{ width: medida.tarjeta }} key={indice}>
+                  <b>{pesosFijos(monto)}</b>
+                  {pagado ? (
+                    <div className="div-qr-pagado" style={{ width: medida.qr, height: medida.qr }}>
+                      <IconoPalomita />
+                      <span>Pagado</span>
+                    </div>
+                  ) : generando ? (
+                    <div className="div-qr-generando" style={{ width: medida.qr, height: medida.qr }} role="status">
+                      <GiroQr tamano={medida.giro} />
+                      <strong>Generando QR…</strong>
+                    </div>
+                  ) : visible && ranura.qr ? (
+                    <QrCoDi valor={ranura.qr.qrString} tamano={medida.qr} />
+                  ) : (
+                    <button className="div-qr-bloqueo" style={{ width: medida.qr, height: medida.qr }} type="button" onClick={() => {
+                      if (ranura.error) guardarRanura(indice, { error: "" })
+                      setActiva(indice)
+                      if (ranura.qr && quedaDe(ranura.qr, ranura.recibidoEn, Date.now()) > 0) void generar(indice)
+                    }}>
+                      <span className="div-qr-candado" aria-hidden="true">
+                        <IconoCandado />
+                      </span>
+                      <em>Toca para cobrar este</em>
+                    </button>
+                  )}
+                  {ranura.error && esActiva ? <small role="alert">{ranura.error}</small> : null}
+                </article>
+              )
+            })}
+          </div>
+          <b className="div-bancos">{lineaBancos(LISTA_INICIAL.destacados)}</b>
+          <button className="n-vaciar" type="button" onClick={bancos}>
             <img src={ayuda} alt="" width="20" /> ¿Qué bancos sirven?
           </button>
           <p>{TEXTO_INDICACION}</p>
+          <div className="div-reloj">
+            <div>
+              <img src={iconoReloj} alt="" width="32" height="32" />
+              <strong>{reloj(restanteActivo)}</strong>
+              <span>para el pago {activa + 1}</span>
+            </div>
+            <progress aria-label="Tiempo restante" value={restanteActivo} max={VIGENCIA_VISIBLE} />
+          </div>
         </div>
       </section>
       <aside>
         <h2>Pagos</h2>
-        {montos.map((m, i) => (
-          <div className="div-parte" data-actual={i === indice} key={i}>
-            <div>
-              <strong>
-                Pago {i + 1} · {pesosFijos(m)}
-              </strong>
-              <small>
-                {i < indice
-                  ? `CoDi · ${horaMexico(confirmadas[i].datePaid)}`
-                  : i === indice
-                    ? estado
-                    : "Sigue después"}
-              </small>
+        {montos.map((monto, indice) => {
+          const pago = confirmadas.find((item) => (item.parte ?? confirmadas.indexOf(item)) === indice)
+          const ranura = ranuras[indice]
+          const texto = pagados.has(indice)
+            ? `CoDi · ${horaMexico(pago?.datePaid ?? 0)}`
+            : indice === activa && ranura?.qr
+              ? "QR en pantalla"
+              : indice === activa && ranura?.generando
+                ? "Generando QR…"
+                : "Sigue después"
+          return (
+            <div className="div-parte" data-actual={indice === activa && !pagados.has(indice)} key={indice}>
+              <div>
+                <strong>
+                  Pago {indice + 1} · {pesosFijos(monto)}
+                </strong>
+                <small>{texto}</small>
+              </div>
+              <em data-pagado={pagados.has(indice)}>{pagados.has(indice) ? "Pagado" : "Pendiente"}</em>
             </div>
-            <em data-pagado={i < indice}>{i < indice ? "Pagado" : "Pendiente"}</em>
-          </div>
-        ))}
+          )
+        })}
         <p className="div-fila">
-          Faltan <strong>{pesosFijos(montos.slice(indice).reduce((s, m) => s + m, 0))}</strong>
+          Faltan <strong>{pesosFijos(faltan)}</strong>
         </p>
+        {alUnSoloPago ? (
+          <button className="n-vaciar" type="button" disabled={hayQrVivo || unificando} onClick={alUnSoloPago}>
+            Mejor cobrar en un solo pago
+          </button>
+        ) : null}
       </aside>
     </main>
   )
 }
 
-/** La suscripción al pedido desmonta este intento al confirmarse la parte. */
-function useIntentoParte(generar: OperacionesParte["generar"], vencer: OperacionesParte["vencer"]) {
-  const [intento, reintentar] = useState(0)
-  const [qr, guardar] = useState<QrListo | null>(null)
-  const [error, fallo] = useState("")
-  const [restante, actualizar] = useState(0)
-  const solicitud = useRef<{ intento: number; promesa: Promise<QrListo> } | null>(null)
-  useEffect(() => {
-    let vivo = true
-    let timer: number | undefined
-    if (solicitud.current?.intento !== intento) solicitud.current = { intento, promesa: generar() }
-    solicitud.current.promesa
-      .then((q) => {
-        if (!vivo) return
-        guardar(q)
-        const inicio = Date.now()
-        const tick = () => {
-          const queda = q.venceEn - q.horaServidor - (Date.now() - inicio)
-          actualizar(Math.max(0, queda))
-          if (queda > 0) return
-          clearInterval(timer)
-          void vencer(q.cobroId)
-            .then((r) => {
-              if (vivo && r.estado !== "pagado") fallo("El cobro venció")
-            })
-            .catch(() => {
-              if (vivo) fallo("No se pudo consultar el pago")
-            })
-        }
-        timer = window.setInterval(tick, 500)
-        tick()
-      })
-      .catch(() => {
-        if (vivo) fallo("No se pudo crear el cobro")
-      })
-    return () => {
-      vivo = false
-      clearInterval(timer)
-    }
-  }, [intento, generar, vencer])
-  return {
-    qr,
-    restante,
-    error,
-    reintentar: () => {
-      guardar(null)
-      fallo("")
-      reintentar(intento + 1)
-    },
-  }
+function IconoCandado() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="5" y="10" width="14" height="10" rx="2" stroke="white" strokeWidth="2" />
+      <path d="M8 10V7.5C8 5.01472 9.79086 3 12 3C14.2091 3 16 5.01472 16 7.5V10" stroke="white" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconoPalomita() {
+  return (
+    <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path d="M10 25.5L19 34.5L38 14" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
 }

@@ -1,6 +1,7 @@
 import { DividirMonto, PagoDividido, TicketConsolidado } from "../cobro/cuenta-dividida.tsx"
 import dividir from "../cobro/activos/dividir.svg"
-import type { QrListo } from "../cobro/operaciones.ts"
+import type { PlanUnificado, QrListo } from "../cobro/operaciones.ts"
+import { pantallaAlCobrar } from "../cobro/division.ts"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { doc, getDoc, onSnapshot, type Firestore } from "firebase/firestore"
 import { httpsCallable, type Functions } from "firebase/functions"
@@ -20,6 +21,7 @@ import {
 import { debeEscuchar, desfaseReloj, restanteCobro } from "../cobro/reloj.ts"
 import { primerAviso } from "../cobro/vistas.ts"
 import logo from "../acceso/activos/logo-yakedo.svg"
+import marca from "../acceso/activos/icono-yakedo.svg"
 import iconoRegresar from "../acceso/activos/icono-regresar.svg"
 import {
   agregarProducto,
@@ -32,6 +34,7 @@ import {
   encabezadoDia,
   estaAgotado,
   datosCobroLibre,
+  detalleCuentaDividida,
   etiquetaConfirmarEfectivo,
   etiquetaIntento,
   etiquetaLibre,
@@ -45,6 +48,7 @@ import {
   horaMexico,
   iniciales,
   limitarNombre,
+  mismoContenido,
   notaPagoOtroDia,
   notaPorDevolver,
   pedidosDelDia,
@@ -106,7 +110,7 @@ import {
   type LineaTicket,
   type PedidoLeido,
 } from "./dominio.ts"
-import { Icono } from "./iconos.tsx"
+import { GiroQr, Icono } from "./iconos.tsx"
 import {
   borrarCategoria,
   cancelarPedido,
@@ -272,13 +276,16 @@ export function Nucleo({
   const consultado = useRef<string | null>(null)
   const crearQr = useMemo(() => httpsCallable(functions, "crearCobroQr"), [functions])
   const vencerQr = useMemo(() => httpsCallable(functions, "vencerCobro"), [functions])
+  const unificarPlan = useMemo(() => httpsCallable(functions, "unificarCobro"), [functions])
+  const creandoPedido = useRef(false)
+  const [unificando, setUnificando] = useState(false)
+  const [divisionLibre, setDivisionLibre] = useState(false)
   const camara = useRef<HTMLInputElement>(null)
   const galeria = useRef<HTMLInputElement>(null)
   const ahora = Date.now()
 
   const pedidoId = pedidoCobro?.id
-  const parte = pedidoCobro?.confirmaciones?.length ?? 0
-  const generarParte = useCallback(async () => (await crearQr({ pedidoId, parte })).data as QrListo, [crearQr, pedidoId, parte])
+  const generarParte = useCallback(async (partePedida: number) => (await crearQr({ pedidoId, parte: partePedida })).data as QrListo, [crearQr, pedidoId])
   const vencerParte = useCallback(async (cobroId: string) => (await vencerQr({ pedidoId, cobroId })).data as { estado: string }, [vencerQr, pedidoId])
 
   useEffect(() => {
@@ -442,7 +449,13 @@ export function Nucleo({
   }
 
   async function cobrar(montos?: number[]) {
-    if (!exigirLinea() || lineas.length === 0) return
+    if (!exigirLinea() || lineas.length === 0 || creandoPedido.current) return
+    if (!montos && pedidoCobro && mismoContenido(pedidoCobro, lineas)) {
+      setError(null)
+      setVista("cobrar")
+      return
+    }
+    creandoPedido.current = true
     setError(null)
     try {
       cobroMeta.current = { tipo: "venta", apartados: 0 }
@@ -472,25 +485,37 @@ export function Nucleo({
     } catch {
       // UI PROVISIONAL: falta en Figma el fallo al crear el pedido.
       setError("No se pudo crear el pedido.")
+    } finally {
+      creandoPedido.current = false
     }
   }
 
   function abrirCobro(pedido: PedidoLeido) {
     cobroMeta.current = pedido.tipo === "libre" ? { tipo: "libre", apartados: piezas(lineas) } : { tipo: "venta", apartados: 0 }
-    if (pedido.montos) {
+    setError(null)
+    const destino = pantallaAlCobrar(pedido, Date.now())
+    if (destino === "partes") {
       sessionStorage.setItem(`division-${uid}`, pedido.id)
       setPedidoCobro(pedido)
       setPanel(false)
       setVista("partes")
       return
     }
-    if (pedido.cobroActivoId && pedido.cobros.some((cobro) => cobro.id === pedido.cobroActivoId && cobro.venceEn > Date.now())) {
+    if (destino === "retomar") {
       setRetomar(pedido)
       return
     }
     setPedidoCobro(pedido)
     setPanel(false)
     setVista("cobrar")
+  }
+
+  function regresarAlTicket() {
+    if (pedidoCobro?.tipo === "venta" && pedidoCobro.items.length > 0) {
+      setLineas(pedidoCobro.items.map((item) => ({ ...item })))
+    }
+    setError(null)
+    setVista("venta")
   }
 
   async function confirmarEfectivo() {
@@ -598,10 +623,57 @@ export function Nucleo({
     setVista("qr")
   }
 
+  async function empezarLibre(montos: number[]) {
+    const datos = datosCobroLibre(libreTexto, libreConcepto)
+    if (!datos || !exigirLinea()) return
+    cobroMeta.current = { tipo: "libre", apartados: piezas(lineas) }
+    try {
+      const creado = await crearPedidoLibre(db, uid, datos.total, datos.concepto, montos)
+      if (!creado) return
+      const pedido: PedidoLeido = {
+        id: creado.id,
+        numero: creado.numero,
+        tipo: "libre",
+        concepto: datos.concepto,
+        items: [],
+        total: datos.total,
+        estado: "Pendiente",
+        creadoEn: Date.now(),
+        pagadoEn: null,
+        canceladoEn: null,
+        metodo: null,
+        efectivo: null,
+        cobroActivoId: null,
+        cobros: [],
+        montos,
+      }
+      setPedidoCobro(pedido)
+      setVista("partes")
+      void recargarPedidos()
+    } catch {
+      setError("No se pudo crear el pedido.")
+    }
+  }
+
   async function elegirCodi() {
     if (!pedidoCobro || !exigirLinea() || motivo !== null || creandoQr) return
+    setError(null)
     setFalloQr(false)
     setCreandoQr(true)
+    if (vista !== "cobrar" && pedidoCobro) {
+      const inicio = Date.now()
+      setCobroUi({
+        pedidoId: pedidoCobro.id,
+        cobroId: "",
+        qrString: "",
+        creadoEn: inicio,
+        venceEn: inicio + 360_000,
+        desfase: 0,
+        mismo: false,
+        otro: false,
+      })
+      setVista("qr")
+    }
     try {
       const resultado = await crearQr({ pedidoId: pedidoCobro.id })
       const datos = resultado.data as {
@@ -712,15 +784,45 @@ export function Nucleo({
     void recargarPedidos()
   }
 
+  async function cobrarEnUnPago() {
+    if (!pedidoCobro || unificando || !exigirLinea()) return
+    setUnificando(true)
+    setError(null)
+    try {
+      const resultado = await unificarPlan({ pedidoId: pedidoCobro.id })
+      const plan = resultado.data as PlanUnificado
+      if (!plan.montos) {
+        sessionStorage.removeItem(`division-${uid}`)
+        setPedidoCobro({ ...pedidoCobro, montos: undefined })
+        setVista("cobrar")
+        return
+      }
+      setPedidoCobro({ ...pedidoCobro, montos: plan.montos })
+    } catch {
+      setError("No se pudo reunir el saldo. Espera a que venza el QR o inténtalo otra vez.")
+    } finally {
+      setUnificando(false)
+    }
+  }
+
   const division = pedidoCobro?.montos ? {
     numero: pedidoCobro.numero, total: pedidoCobro.total, montos: pedidoCobro.montos, confirmadas: pedidoCobro.confirmaciones ?? [],
   } : null
   return (
     <div className="n-app">
-      {vista === "dividir" && <DividirMonto total={ticket.total} productos={piezas(lineas)} volver={() => setVista("venta")} empezar={cobrar} />}
-      {vista === "partes" && division && (pedidoCobro?.estado === "Pagado" ?
+      {vista === "dividir" && (
+        <DividirMonto
+          total={divisionLibre ? vistaLibre.centavos : ticket.total}
+          productos={piezas(lineas)}
+          detalle={divisionLibre ? etiquetaLibre(libreConcepto.trim() || null) : undefined}
+          volver={() => setVista(divisionLibre ? "libre" : "venta")}
+          empezar={divisionLibre ? empezarLibre : cobrar}
+          alAjustes={alAjustes}
+        />
+      )}
+      {vista === "partes" && division && pedidoCobro && (pedidoCobro.estado === "Pagado" ?
         <TicketConsolidado {...division} salir={salirDivision} /> :
-        <PagoDividido key={`${pedidoId}-${parte}`} generar={generarParte} vencer={vencerParte} {...division} volver={salirDivision} bancos={() => { setHojaBancos(true); void cargarBancos() }} />)}
+        <PagoDividido key={`${pedidoId}-${division.montos.join("-")}`} generar={generarParte} vencer={vencerParte} {...division} detalle={detalleCuentaDividida(pedidoCobro)} cobros={pedidoCobro.cobros} volver={salirDivision} alAjustes={alAjustes} alUnSoloPago={() => void cobrarEnUnPago()} unificando={unificando} bancos={() => { setHojaBancos(true); void cargarBancos() }} />)}
       {vista === "venta" ? (
         <div className="n-venta">
           <section className="n-catalogo">
@@ -811,7 +913,7 @@ export function Nucleo({
             alVaciar={() => { setLineas([]); setAvisoLibre(null) }}
             alCantidad={(id, delta) => setLineas((actuales) => cambiarCantidad(actuales, id, delta))}
             alCobrar={() => void cobrar()}
-            alDividir={motivo === null && ticket.total >= 2 ? () => setVista("dividir") : undefined}
+            alDividir={motivo === null && ticket.total >= 2 ? () => { setDivisionLibre(false); setVista("dividir") } : undefined}
             alLibre={abrirLibre}
           />
           {panel ? (
@@ -1066,6 +1168,9 @@ export function Nucleo({
               <button className="boton-principal" type="button" disabled={!vistaLibre.puedeCobrar} onClick={() => void confirmarLibre()}>
                 {vistaLibre.cobrar}
               </button>
+              <button className="boton-secundario n-libre-dividir" type="button" disabled={!vistaLibre.puedeDividir} onClick={() => { setDivisionLibre(true); setVista("dividir") }}>
+                Dividir cuenta
+              </button>
               <p className="n-libre-despues">{vistaLibre.despues}</p>
             </aside>
           </div>
@@ -1075,7 +1180,7 @@ export function Nucleo({
       {vista === "cobrar" && cobrarVista && pedidoCobro ? (
         <main className="n-cobrar">
           <header className="n-encabezado">
-            <button className="boton-regresar" type="button" aria-label="Regresar al ticket" onClick={() => setVista("venta")}>
+            <button className="boton-regresar" type="button" aria-label="Regresar al ticket" onClick={regresarAlTicket}>
               <img src={iconoRegresar} alt="" width={22} height={22} />
             </button>
             <div>
@@ -1083,19 +1188,24 @@ export function Nucleo({
               <p>{cobrarVista.subtitulo}</p>
               {cobrarVista.despues ? <p>{cobrarVista.despues}</p> : null}
             </div>
+            <button className="n-icono n-ajustes-cobro" type="button" aria-label="Ajustes" onClick={alAjustes}>
+              <Icono nombre="ajustes" tamano={24} />
+            </button>
           </header>
           <p className="n-total-cobrar"><span>{cobrarVista.totalEtiqueta}</span><strong>{cobrarVista.total}</strong></p>
           <div className="n-metodos">
-            <button className="n-metodo" type="button" onClick={() => { setRecibido(0); setTeclas(""); setVista("efectivo") }}>
-              <Icono nombre="billete" tamano={40} />
+            <button className={creandoQr ? "n-metodo n-metodo-espera" : "n-metodo"} type="button" disabled={creandoQr} onClick={() => { setRecibido(0); setTeclas(""); setVista("efectivo") }}>
+              <span className="n-metodo-icono"><Icono nombre="billete" tamano={40} /></span>
               <strong>{cobrarVista.efectivo}</strong>
               <span>{cobrarVista.efectivoAyuda}</span>
             </button>
-            <button className={cobrarVista.codiHabilitado && !creandoQr ? "n-metodo" : "n-metodo n-metodo-apagado"} type="button" disabled={!cobrarVista.codiHabilitado || creandoQr} onClick={() => void elegirCodi()}>
-              <Icono nombre="qr" tamano={40} />
+            <button className={creandoQr ? "n-metodo n-metodo-codi-carga" : cobrarVista.codiHabilitado ? "n-metodo" : "n-metodo n-metodo-apagado"} type="button" disabled={!cobrarVista.codiHabilitado || creandoQr} onClick={() => void elegirCodi()}>
+              <span className="n-metodo-icono">
+                {creandoQr ? <GiroQr tamano={48} tono="blanco" /> : <Icono nombre="qr" tamano={40} />}
+              </span>
               {cobrarVista.codiPastilla ? <em>{cobrarVista.codiPastilla}</em> : null}
               <strong>{cobrarVista.codi}</strong>
-              <span>{cobrarVista.codiAyuda}</span>
+              <span>{creandoQr ? "Generando QR…" : cobrarVista.codiAyuda}</span>
             </button>
           </div>
           {cobrarVista.aviso ? (
@@ -1160,7 +1270,7 @@ export function Nucleo({
           totalCentavos={pedidoCobro.total}
           creadoEn={cobroUi.creadoEn}
           venceEn={cobroUi.venceEn}
-          restanteMs={restante}
+          restanteMs={cobroUi.qrString ? restante : 360_000}
           mismo={cobroUi.mismo}
           otro={cobroUi.otro}
           destacados={listaBancos.destacados}
@@ -1189,10 +1299,10 @@ export function Nucleo({
 
       {vista === "yaquedo" && pedidoCobro ? (
         <main className="n-yaquedo">
-          <img src={logo} alt="" width={128} height={36} />
+          <img className="n-yaquedo-marca" src={marca} alt="" width={128} height={128} />
           <h1>{TEXTO_YA_QUEDO}</h1>
           <p className="n-monto-grande">{pesosFijos(pedidoCobro.total)}</p>
-          <p>{TEXTO_DETALLE_COBRO}</p>
+          <p className="n-yaquedo-detalle">{TEXTO_DETALLE_COBRO}</p>
           <button className="boton-principal" type="button" onClick={() => setVista("venta")}>
             <Icono nombre="mas" tamano={26} />
             {TEXTO_NUEVA_VENTA}

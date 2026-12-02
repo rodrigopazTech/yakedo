@@ -35,7 +35,7 @@ export interface ItemNuevo {
 }
 
 export type ResultadoEfectivo = "pagado" | "ya-pagado" | "cancelado" | "insuficiente"
-export type ResultadoCancelar = "cancelado" | "cobro" | "cerrado"
+export type ResultadoCancelar = "cancelado" | "cobro" | "cerrado" | "con-pagos"
 
 function texto(valor: unknown, respaldo = ""): string {
   return typeof valor === "string" ? valor : respaldo
@@ -59,6 +59,7 @@ export function leerConfirmaciones(valor: unknown): PartePagada[] {
     monto: entero(pago.monto),
     datePaid: millis(pago.datePaid),
     transactionId: typeof pago.transactionId === "string" ? pago.transactionId : null,
+    ...(typeof pago.parte === "number" ? { parte: pago.parte } : {}),
   }))
 }
 
@@ -175,7 +176,8 @@ export async function crearPedido(db: Firestore, uid: string, items: ItemNuevo[]
   const numero = await runTransaction(db, async (tx) => {
     const snap = await tx.get(contador)
     const siguiente = (snap.exists() ? entero(snap.data().valor) : 0) + 1
-    tx.set(contador, { valor: siguiente })
+    if (snap.exists()) tx.update(contador, { valor: siguiente })
+    else tx.set(contador, { valor: siguiente })
     tx.set(pedido, {
       numero: siguiente,
       tipo: "venta",
@@ -206,19 +208,23 @@ export async function crearPedidoLibre(
   uid: string,
   totalCentavos: number,
   concepto: string | null,
+  montos?: number[],
 ): Promise<{ id: string; numero: number } | null> {
   const total = Math.trunc(totalCentavos)
   if (total <= 0 || total > MAXIMO_LIBRE_CENTAVOS) return null
+  if (montos && (montos.length < 2 || montos.length > 20 || montos.some((monto) => !Number.isSafeInteger(monto) || monto <= 0) || montos.reduce((suma, monto) => suma + monto, 0) !== total)) return null
   const limpio = concepto ? limitarNombre(concepto).trim() : ""
   const contador = doc(negocio(db, uid), "contadores", "pedidos")
   const pedido = doc(collection(negocio(db, uid), "pedidos"))
   const numero = await runTransaction(db, async (tx) => {
     const snap = await tx.get(contador)
     const siguiente = (snap.exists() ? entero(snap.data().valor) : 0) + 1
-    tx.set(contador, { valor: siguiente })
+    if (snap.exists()) tx.update(contador, { valor: siguiente })
+    else tx.set(contador, { valor: siguiente })
     tx.set(pedido, {
       numero: siguiente,
       tipo: "libre",
+      ...(montos ? { montos } : {}),
       concepto: limpio.length > 0 ? limpio : null,
       items: [],
       total,
@@ -263,6 +269,7 @@ export async function cancelarPedido(db: Firestore, uid: string, pedidoId: strin
       if (!snap.exists()) return "cerrado"
       const datos = snap.data()
       if (datos.estado !== "Pendiente") return "cerrado"
+      if (Array.isArray(datos.confirmaciones) && datos.confirmaciones.length > 0) return "con-pagos"
       if (typeof datos.cobroActivoId === "string" && datos.cobroActivoId.length > 0) {
         const cobro = await tx.get(doc(referencia, "cobros", datos.cobroActivoId))
         const vence = cobro.exists() ? millis(cobro.data().venceEn) : Number.POSITIVE_INFINITY
@@ -299,6 +306,13 @@ function metodo(valor: unknown): MetodoPago | null {
   return valor === "efectivo" || valor === "codi" ? valor : null
 }
 
+function leerMontos(valor: unknown): number[] | undefined {
+  if (!Array.isArray(valor) || valor.length < 2 || valor.length > 20) return undefined
+  const montos = valor.map((monto) => (typeof monto === "number" ? monto : Number.NaN))
+  if (!montos.every((monto) => Number.isSafeInteger(monto) && monto > 0)) return undefined
+  return montos
+}
+
 export async function leerPedidos(db: Firestore, uid: string): Promise<PedidoLeido[]> {
   const snap = await getDocs(collection(negocio(db, uid), "pedidos"))
   const pedidos = await Promise.all(
@@ -318,6 +332,7 @@ export async function leerPedidos(db: Firestore, uid: string): Promise<PedidoLei
             pagos,
             qrString: typeof cuerpo.qrString === "string" ? cuerpo.qrString : null,
             codiQrId: typeof cuerpo.codiQrId === "string" ? cuerpo.codiQrId : null,
+            parte: typeof cuerpo.parte === "number" ? cuerpo.parte : null,
           }
         }),
       )
@@ -340,7 +355,7 @@ export async function leerPedidos(db: Firestore, uid: string): Promise<PedidoLei
         tipo: datos.tipo === "libre" ? "libre" : "venta",
         concepto: typeof datos.concepto === "string" ? datos.concepto : null,
         items,
-        montos: datos.montos,
+        montos: leerMontos(datos.montos),
         confirmaciones: leerConfirmaciones(datos.confirmaciones),
         total: entero(datos.total),
         estado: estadoPedido(datos.estado),

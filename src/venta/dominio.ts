@@ -304,6 +304,7 @@ export interface CobroLeido {
   pagos: PagoLeido[]
   qrString?: string | null
   codiQrId?: string | null
+  parte?: number | null
 }
 
 export interface PedidoLeido extends CuentaDividida {
@@ -329,11 +330,14 @@ export function formatoNumero(numero: number): string {
   return `#${String(Math.trunc(numero)).padStart(4, "0")}`
 }
 
+function cobroSigue(cobro: CobroLeido | undefined, ahora: number): cobro is CobroLeido {
+  return Boolean(cobro && cobro.venceEn > ahora && cobro.estado !== "pagado" && cobro.estado !== "vencido")
+}
+
 export function cobroVigente(pedido: Pick<PedidoLeido, "cobroActivoId" | "cobros">, ahora: number): CobroLeido | null {
-  if (!pedido.cobroActivoId) return null
-  const cobro = pedido.cobros.find((item) => item.id === pedido.cobroActivoId)
-  if (!cobro || cobro.venceEn <= ahora || cobro.estado === "pagado") return null
-  return cobro
+  const marcado = pedido.cobros.find((item) => item.id === pedido.cobroActivoId)
+  if (cobroSigue(marcado, ahora)) return marcado
+  return pedido.cobros.find((item) => cobroSigue(item, ahora)) ?? null
 }
 
 export function estadoVisible(pedido: PedidoLeido, ahora: number): EstadoVisible {
@@ -364,14 +368,34 @@ export function textoEstado(pedido: PedidoLeido, ahora: number): string {
   return "Pendiente"
 }
 
+export function tienePagoParcial(pedido: Pick<PedidoLeido, "confirmaciones">): boolean {
+  return (pedido.confirmaciones?.length ?? 0) > 0
+}
+
+// TEXTO PROVISIONAL: Rodrigo decide el texto cuando una cuenta dividida ya tiene un pago.
+export const TEXTO_NO_CANCELAR_PARCIAL = "Ya entró un pago de esta cuenta. No se puede cancelar."
+
 export function puedeCancelar(pedido: PedidoLeido, ahora: number): boolean {
-  return !pedido.montos && pedido.estado === "Pendiente" && !cobroVigente(pedido, ahora)
+  return pedido.estado === "Pendiente" && !cobroVigente(pedido, ahora) && !tienePagoParcial(pedido)
 }
 
 export function textoBloqueoCancelar(pedido: PedidoLeido, ahora: number): string | null {
+  if (tienePagoParcial(pedido)) return TEXTO_NO_CANCELAR_PARCIAL
   const cobro = cobroVigente(pedido, ahora)
   if (!cobro) return null
   return `Hay un cobro activo. Espera a que venza (${reloj(cobro.venceEn - ahora)}) o cóbralo.`
+}
+
+export function mismoContenido(pedido: PedidoLeido, lineas: LineaTicket[]): boolean {
+  if (pedido.tipo !== "venta" || pedido.estado !== "Pendiente" || pedido.montos) return false
+  if (pedido.items.length === 0 || pedido.items.length !== lineas.length) return false
+  return pedido.items.every((item, indice) => {
+    const linea = lineas[indice]
+    return linea.productoId === item.productoId
+      && linea.nombre === item.nombre
+      && linea.precioCentavos === item.precioCentavos
+      && linea.cantidad === item.cantidad
+  })
 }
 
 export function textoCancelar(numero: number): string {
@@ -572,6 +596,17 @@ export function etiquetaLibre(concepto: string | null | undefined): string {
   return limpio ? `Cobro libre · ${limpio}` : "Cobro libre"
 }
 
+export function detalleCuentaDividida(pedido: {
+  numero: number
+  total: number
+  tipo: "venta" | "libre"
+  concepto: string | null
+}): string {
+  const ticket = `Ticket ${formatoNumero(pedido.numero)}`
+  if (pedido.tipo === "libre") return `${ticket} · ${etiquetaLibre(pedido.concepto)}`
+  return `${ticket} · ${pesosFijos(pedido.total)}`
+}
+
 export function resumenItems(pedido: PedidoLeido, ahora = Date.now()): string {
   const base = pedido.tipo === "libre" ? etiquetaLibre(pedido.concepto) : resumenProductos(pedido)
   if (estadoVisible(pedido, ahora) === "vencido") return `${base} · cobro vencido`
@@ -620,6 +655,7 @@ export interface VistaCobroLibre {
   alLimite: boolean
   contador: string
   puedeCobrar: boolean
+  puedeDividir: boolean
   cobrar: string
   despues: string
   ticketGuardado: string | null
@@ -652,6 +688,7 @@ export function vistaCobroLibre(entrada: { texto: string; concepto: string; prod
     alLimite,
     contador: `${letras}/40`,
     puedeCobrar: puede,
+    puedeDividir: puede && centavos >= 2,
     cobrar: puede ? `Cobrar ${pesosFijos(centavos)}` : "Cobrar",
     despues: TEXTO_LIBRE_DESPUES,
     ticketGuardado: entrada.productosGuardados > 0 ? textoTicketGuardado(entrada.productosGuardados) : null,

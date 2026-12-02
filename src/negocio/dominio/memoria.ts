@@ -1,5 +1,5 @@
 import { aplicarPago, type Registro, type TxCobro } from "../../cobro/resolucion.ts"
-import type { PartePagada } from "../../cobro/division.ts"
+import { indicesPagados, type PartePagada } from "../../cobro/division.ts"
 import type { CobroGuardado, CobroNuevo, PedidoParaCobro } from "../../cobro/modelo.ts"
 import type { PagoQr } from "../../cobro/pey-qr.ts"
 import { codiDisponible, siguienteCuenta, type CuentaDocumento, type EstadoCuentaPey, type NegocioGuardado, type Privado } from "./cuenta.ts"
@@ -135,8 +135,12 @@ export class MemoriaNegocio implements RepositorioNegocio {
       .map(([ruta, datos]) => ({
         id: ruta.slice(prefijo.length),
         venceEn: typeof datos.venceEn === "number" ? datos.venceEn : 0,
+        creadoEn: typeof datos.creadoEn === "number" ? datos.creadoEn : 0,
         estado: typeof datos.estado === "string" ? datos.estado : "activo",
         codiQrId: typeof datos.codiQrId === "string" ? datos.codiQrId : null,
+        qrString: typeof datos.qrString === "string" ? datos.qrString : null,
+        parte: typeof datos.parte === "number" ? datos.parte : null,
+        monto: typeof datos.monto === "number" ? datos.monto : 0,
       }))
     const estado = pedido.estado
     return {
@@ -161,8 +165,9 @@ export class MemoriaNegocio implements RepositorioNegocio {
     const base = `negocios/${datos.uid}/pedidos/${datos.pedidoId}`
     const pedido = this.docs.get(base)
     if (!pedido) return
+    const pagadas = indicesPagados(pedido.confirmaciones as PartePagada[] | undefined)
     if (datos.parte !== undefined && (pedido.estado !== "Pendiente" || pedido.cobroActivoId !== datos.activoAnterior ||
-        (Array.isArray(pedido.confirmaciones) ? pedido.confirmaciones.length : 0) !== datos.parte)) {
+        pagadas.has(datos.parte))) {
       throw new Error("La cuenta cambió. Retoma el cobro vigente.")
     }
     this.docs.set(`${base}/cobros/${datos.cobroId}`, {
@@ -200,6 +205,38 @@ export class MemoriaNegocio implements RepositorioNegocio {
       pedidoId,
       numero: pedido.numero,
     }
+  }
+
+  async enfocarCobro(uid: string, pedidoId: string, cobroId: string): Promise<void> {
+    const ruta = `negocios/${uid}/pedidos/${pedidoId}`
+    const pedido = this.docs.get(ruta)
+    const cobro = this.docs.get(`${ruta}/cobros/${cobroId}`)
+    if (!pedido || pedido.estado !== "Pendiente" || !cobro) return
+    this.docs.set(ruta, { ...pedido, cobroActivoId: cobroId })
+  }
+
+  async fijarPlan(uid: string, pedidoId: string, montos: number[] | null, parteEsperada: number, ahora: number): Promise<void> {
+    await this.enTransaccion(async (tx) => {
+      const ruta = `negocios/${uid}/pedidos/${pedidoId}`
+      const pedido = await tx.leer(ruta)
+      if (!pedido || pedido.estado !== "Pendiente") throw new Error("Pedido cerrado")
+      const confirmaciones = Array.isArray(pedido.confirmaciones) ? pedido.confirmaciones : []
+      if (confirmaciones.length !== parteEsperada) throw new Error("La cuenta cambió")
+      const prefijo = `${ruta}/cobros/`
+      for (const [clave, cobro] of this.docs) {
+        if (!clave.startsWith(prefijo) || clave.slice(prefijo.length).includes("/")) continue
+        const vence = typeof cobro.venceEn === "number" ? cobro.venceEn : Number.POSITIVE_INFINITY
+        const estado = typeof cobro.estado === "string" ? cobro.estado : "activo"
+        if (estado !== "pagado" && estado !== "vencido" && vence > ahora) throw new Error("Hay un cobro activo")
+      }
+      if (montos) {
+        tx.fusionar(ruta, { montos })
+        return
+      }
+      const copia = { ...pedido }
+      delete copia.montos
+      tx.escribir(ruta, copia)
+    })
   }
 
   async marcarCobroVencido(uid: string, pedidoId: string, cobroId: string): Promise<void> {

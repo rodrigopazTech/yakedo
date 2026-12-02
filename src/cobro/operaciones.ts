@@ -1,7 +1,7 @@
 import { ErrorDeNegocio } from "../negocio/dominio/operaciones.ts"
 import { ErrorPey, type ClientePey } from "../negocio/dominio/pey.ts"
 import type { RepositorioNegocio } from "../negocio/dominio/repositorio.ts"
-import { repartoValido } from "./division.ts"
+import { indicesPagados, repartoValido } from "./division.ts"
 import type { CobroGuardado, PedidoParaCobro } from "./modelo.ts"
 import { VIGENCIA_MS } from "./reloj.ts"
 import type { PagoQr, QrConsultado } from "./pey-qr.ts"
@@ -19,9 +19,7 @@ export interface QrListo {
 }
 
 function vigente(pedido: PedidoParaCobro, ahora: number): boolean {
-  if (!pedido.cobroActivoId) return false
-  const cobro = pedido.cobros.find((item) => item.id === pedido.cobroActivoId)
-  return Boolean(cobro && cobro.estado !== "pagado" && cobro.venceEn > ahora)
+  return pedido.cobros.some((cobro) => cobro.estado !== "pagado" && cobro.estado !== "vencido" && cobro.venceEn > ahora)
 }
 
 export async function crearCobroQr(
@@ -40,15 +38,28 @@ export async function crearCobroQr(
   if (pedido.total <= 0) throw new ErrorDeNegocio("datos", "El pedido no tiene total.")
   let monto = pedido.total
   if (pedido.montos !== undefined || parte !== undefined) {
+    const pagadas = indicesPagados(pedido.confirmaciones)
     if (!repartoValido(pedido.montos, pedido.total) || typeof parte !== "number" ||
-        parte !== (pedido.confirmaciones?.length ?? 0) || parte >= pedido.montos.length) {
+        parte < 0 || parte >= pedido.montos.length || pagadas.has(parte)) {
       throw new ErrorDeNegocio("datos", "Revisa las partes pendientes del ticket.")
     }
     monto = pedido.montos[parte]
-    if (pedido.cobroActivoId) {
-      const activo = await repo.leerCobroQr(uid, pedidoId, pedido.cobroActivoId)
-      if (activo && activo.estado !== "vencido") {
-        return { ...activo, cobroId: activo.id, total: monto, horaServidor: reloj(), otroCobro: false }
+    const ahora = reloj()
+    const vivo = pedido.cobros.find((cobro) =>
+      cobro.parte === parte && cobro.qrString && cobro.codiQrId &&
+      cobro.estado !== "pagado" && cobro.estado !== "vencido" && cobro.venceEn > ahora)
+    if (vivo?.qrString && vivo.codiQrId) {
+      if (pedido.cobroActivoId !== vivo.id) await repo.enfocarCobro(uid, pedidoId, vivo.id)
+      return {
+        cobroId: vivo.id,
+        codiQrId: vivo.codiQrId,
+        qrString: vivo.qrString,
+        creadoEn: vivo.creadoEn,
+        venceEn: vivo.venceEn,
+        horaServidor: ahora,
+        otroCobro: false,
+        total: monto,
+        numero: pedido.numero,
       }
     }
   }
@@ -97,6 +108,51 @@ export async function crearCobroQr(
     total: monto,
     numero: pedido.numero,
   }
+}
+
+export interface PlanUnificado {
+  restante: number
+  montos: number[] | null
+  parte: number
+}
+
+export async function unificarCobro(
+  uid: string,
+  pedidoId: string,
+  repo: RepositorioNegocio,
+  reloj: () => number,
+): Promise<PlanUnificado> {
+  const pedido = await repo.leerPedidoCobro(uid, pedidoId)
+  if (!pedido) throw new ErrorDeNegocio("sin-pedido", "No encontramos el pedido.")
+  if (pedido.estado !== "Pendiente") throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
+  if (!repartoValido(pedido.montos, pedido.total)) {
+    throw new ErrorDeNegocio("datos", "Este pedido no está dividido.")
+  }
+  if (vigente(pedido, reloj())) {
+    throw new ErrorDeNegocio("cobro-activo", "Hay un cobro activo. Espera a que venza o cóbralo.")
+  }
+  const confirmaciones = pedido.confirmaciones ?? []
+  const pagado = confirmaciones.reduce((suma, parte) => suma + parte.monto, 0)
+  const restante = pedido.total - pagado
+  if (!Number.isSafeInteger(restante) || restante <= 0) {
+    throw new ErrorDeNegocio("cerrado", "Esta cuenta ya está cubierta.")
+  }
+  const parte = confirmaciones.length
+  const montos = parte === 0 ? null : [...confirmaciones.map((pago) => pago.monto), restante]
+  if (montos && !repartoValido(montos, pedido.total)) {
+    throw new ErrorDeNegocio("datos", "No se pudo reunir el saldo.")
+  }
+  try {
+    await repo.fijarPlan(uid, pedidoId, montos, parte, reloj())
+  } catch (error) {
+    if (error instanceof ErrorDeNegocio) throw error
+    const mensaje = error instanceof Error ? error.message : ""
+    if (mensaje.includes("cerrado") || mensaje.includes("cambió")) {
+      throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
+    }
+    throw new ErrorDeNegocio("cobro-activo", "Hay un cobro activo. Espera a que venza o cóbralo.")
+  }
+  return { restante, montos, parte }
 }
 
 function pagoDeConsulta(consulta: QrConsultado, cobro: CobroGuardado, uid: string): PagoQr {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { repartoIgual } from "../cobro/division.ts"
 import {
   agregarProducto,
   ATAJOS_EFECTIVO,
@@ -16,10 +17,12 @@ import {
   formatoNumero,
   iniciales,
   limitarNombre,
+  mismoContenido,
   notaPagoOtroDia,
   notaPorDevolver,
   pedidosDelDia,
   datosCobroLibre,
+  detalleCuentaDividida,
   etiquetaLibre,
   pesos,
   pesosFijos,
@@ -31,6 +34,7 @@ import {
   recibidoDeAtajo,
   regresoEn,
   textoBloqueoCancelar,
+  TEXTO_NO_CANCELAR_PARCIAL,
   textoBorrarCategoria,
   textoCancelar,
   textoEstado,
@@ -169,6 +173,8 @@ describe("cobro libre", () => {
     expect(vacio.monto).toBe("$0")
     expect(vacio.ayudaMonto).toBe("Escribe el monto con los números. Para centavos usa el punto.")
     expect(vacio.puedeCobrar).toBe(false)
+    expect(vacio.puedeDividir).toBe(false)
+    expect(vistaCobroLibre({ texto: "0.01", concepto: "", productosGuardados: 0 }).puedeDividir).toBe(false)
     expect(vacio.cobrar).toBe("Cobrar")
     expect(vacio.apoyo).toBe("Cobra un monto sin elegir productos")
 
@@ -189,7 +195,14 @@ describe("cobro libre", () => {
     expect(centavos.monto).toBe("$85.50")
     expect(centavos.ayudaMonto).toBe("Son $85.50. Para centavos usa el punto.")
     expect(centavos.puedeCobrar).toBe(true)
+    expect(centavos.puedeDividir).toBe(true)
     expect(datosCobroLibre("85.5", "  ")).toEqual({ total: 8550, concepto: null, items: [] })
+    const partes = repartoIgual(8550, 3)
+    expect(partes).toHaveLength(3)
+    expect(partes.reduce((suma, monto) => suma + monto, 0)).toBe(8550)
+    expect(detalleCuentaDividida({ numero: 45, total: 8550, tipo: "libre", concepto: "Abono de Don Pepe" })).toBe("Ticket #0045 · Cobro libre · Abono de Don Pepe")
+    expect(detalleCuentaDividida({ numero: 45, total: 8550, tipo: "libre", concepto: "  " })).toBe("Ticket #0045 · Cobro libre")
+    expect(detalleCuentaDividida({ numero: 43, total: 12200, tipo: "venta", concepto: null })).toBe("Ticket #0043 · $122.00")
 
     const concepto = "Abono de Don Pepe, pan y café del sábado"
     expect([...concepto]).toHaveLength(40)
@@ -253,6 +266,7 @@ describe("cobro libre", () => {
     expect(datosCobroLibre("1000.00", "")?.total).toBe(100_000)
     const arriba = vistaCobroLibre({ texto: "1000.01", concepto: "", productosGuardados: 0 })
     expect(arriba.puedeCobrar).toBe(false)
+    expect(arriba.puedeDividir).toBe(false)
     expect(arriba.cobrar).toBe("Cobrar")
     expect(arriba.sobreMaximo).toBe(true)
     expect(arriba.ayudaMonto).toBe("El monto máximo por cobro es de $1,000.00.")
@@ -282,10 +296,37 @@ describe("estados, pendientes e historial", () => {
     })
     expect(textoEstado(vencido, ahora)).toBe("Pendiente · cobro vencido")
     expect(puedeCancelar(vencido, ahora)).toBe(true)
+    const vencidoDividido = pedido({
+      estado: "Pendiente",
+      total: 20,
+      montos: [10, 10],
+      cobroActivoId: "c1",
+      cobros: [{ id: "c1", creadoEn: ahora - 400_000, venceEn: ahora - 40_000, estado: "vencido", pagos: [] }],
+    })
+    expect(textoEstado(vencidoDividido, ahora)).toBe("Pendiente · cobro vencido")
+    expect(puedeCancelar(vencidoDividido, ahora)).toBe(true)
+    expect(textoBloqueoCancelar(vencidoDividido, ahora)).toBeNull()
+    const conPago = pedido({
+      ...vencidoDividido,
+      id: "parcial",
+      confirmaciones: [{ monto: 10, datePaid: ahora, transactionId: "tx" }],
+    })
+    expect(puedeCancelar(conPago, ahora)).toBe(false)
+    expect(textoBloqueoCancelar(conPago, ahora)).toBe(TEXTO_NO_CANCELAR_PARCIAL)
     expect(textoCancelar(37)).toBe("¿Cancelar el pedido #0037?")
     expect(formatoNumero(45)).toBe("#0045")
     expect(textoEstado(pedido({ estado: "Pagado", total: 100, metodo: "efectivo" }), ahora)).toBe("Pagado en efectivo")
     expect(estadoVisible(pedido({ estado: "Cancelado", total: 100 }), ahora)).toBe("cancelado")
+    const abierto = pedido({
+      id: "abierto",
+      estado: "Pendiente",
+      total: 20,
+      items: [{ productoId: "p", nombre: "Café", precioCentavos: 10, cantidad: 2 }],
+    })
+    const lineas = [{ productoId: "p", nombre: "Café", precioCentavos: 10, cantidad: 2 }]
+    expect(mismoContenido(abierto, lineas)).toBe(true)
+    expect(mismoContenido(abierto, [{ ...lineas[0], cantidad: 1 }])).toBe(false)
+    expect(mismoContenido({ ...abierto, montos: [10, 10] }, lineas)).toBe(false)
     expect(regresoEn(5)).toBe("Regresando al catálogo en 5 s")
   })
 
@@ -308,6 +349,37 @@ describe("estados, pendientes e historial", () => {
     expect(pesos(normal.efectivo)).toBe("$107")
     expect(normal.pendiente).toBe(4000)
     expect(normal.porDevolver).toBe(0)
+
+    const reunido = pedido({
+      id: "reunido",
+      estado: "Pendiente",
+      total: 30,
+      montos: [10, 20],
+      confirmaciones: [{ monto: 10, datePaid: MEDIODIA, transactionId: "tx" }],
+    })
+    const aMedias = totalesDelDia([reunido], DIA)
+    expect(aMedias.codi).toBe(10)
+    expect(aMedias.pagosCodi).toBe(1)
+    expect(aMedias.pendiente).toBe(20)
+    expect(aMedias.vendido).toBe(0)
+    const cerrado = pedido({
+      id: "cerrado",
+      estado: "Pagado",
+      total: 30,
+      metodo: "codi",
+      pagadoEn: MEDIODIA,
+      montos: [10, 20],
+      confirmaciones: [
+        { monto: 10, datePaid: MEDIODIA, transactionId: "a" },
+        { monto: 20, datePaid: MEDIODIA, transactionId: "b" },
+      ],
+    })
+    const fin = totalesDelDia([cerrado], DIA)
+    expect(fin.vendido).toBe(30)
+    expect(fin.tickets).toBe(1)
+    expect(fin.codi).toBe(30)
+    expect(fin.pagosCodi).toBe(2)
+    expect(pedidosDelDia([cerrado, reunido], DIA).map((item) => item.total)).toEqual([30, 30])
 
     const base = [
       pagado({ id: "c1", total: 38100, metodo: "codi", cobros: [{ id: "q", creadoEn: MEDIODIA, venceEn: MEDIODIA, estado: "pagado", pagos: [{ id: "x", tipo: "duplicado", monto: 9500, datePaid: MEDIODIA, transactionId: null }] }] }),

@@ -132,6 +132,26 @@ describe("reglas de Firestore y Storage", () => {
     await assertFails(pedido.update({ confirmaciones: [{ monto: 10 }] }))
     await assertFails(pedido.update({ montos: [15, 5] }))
     await assertFails(pedido.update({ estado: "Pagado", metodo: "efectivo" }))
+    const partes = [2850, 2850, 2850]
+    await assertSucceeds(pedidos.doc("libre").set({
+      estado: "Pendiente",
+      tipo: "libre",
+      concepto: "Abono de Don Pepe",
+      total: 8550,
+      montos: partes,
+    }))
+    await assertFails(pedidos.doc("libre-mal").set({
+      estado: "Pendiente",
+      tipo: "libre",
+      total: 8550,
+      montos: [2850, 2850, 2851],
+    }))
+    await assertFails(pedidos.doc("libre-tope").set({
+      estado: "Pendiente",
+      tipo: "libre",
+      total: 100001,
+      montos: [50000, 50001],
+    }))
   })
 
   it("permite pagar en efectivo si el pedido no estaba pagado ni cancelado", async () => {
