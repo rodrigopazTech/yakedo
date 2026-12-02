@@ -10,13 +10,14 @@ import {
   signInWithCredential,
   signInWithPopup,
   signOut,
-  updateEmail,
+  verifyBeforeUpdateEmail,
+  type ActionCodeSettings,
   type Auth,
   type AuthCredential,
   type User,
   type UserCredential,
 } from "firebase/auth"
-import { clasificarErrorCodigo } from "./codigo.ts"
+import { clasificarErrorCodigo, esFalloDeRed } from "./codigo.ts"
 import type {
   MetodoEntrada,
   ResultadoCodigo,
@@ -26,11 +27,18 @@ import type {
   UsuarioSesion,
 } from "./tipos.ts"
 
+/** A dónde vuelve el enlace de confirmar correo. El dominio ya está autorizado en Firebase. */
+export const URL_CONFIRMAR_CORREO = "https://yakedo-pos.web.app/"
+
 export interface OpcionesServicio {
   /** Sustituye el envío con reCAPTCHA. Las pruebas del emulador lo usan. */
   enviarCodigo?: (telefonoE164: string) => Promise<string>
   /** Sustituye la ventana de Google. Las pruebas pasan una credencial del emulador. */
   solicitarGoogle?: () => Promise<UserCredential>
+  /** Sustituye verifyBeforeUpdateEmail. Las pruebas en memoria lo usan. */
+  verificarCorreo?: (usuario: User, correo: string, ajustes: ActionCodeSettings) => Promise<void>
+  /** Sustituye deleteUser cuando el correo ya es de otra cuenta. */
+  borrarUsuario?: (usuario: User) => Promise<void>
 }
 
 const verificadores = new WeakMap<Auth, RecaptchaVerifier>()
@@ -66,6 +74,7 @@ export function mapearUsuario(usuario: User): UsuarioSesion {
 }
 
 function resultadoDeErrorCodigo(error: unknown): ResultadoCodigo {
+  if (esFalloDeRed(error)) return { tipo: "sin-red" }
   const clase = clasificarErrorCodigo(codigoDe(error))
   if (clase === "incorrecto" || clase === "vencido") return { tipo: clase }
   return { tipo: "otro" }
@@ -160,14 +169,17 @@ export function crearServicioFirebase(auth: Auth, opciones: OpcionesServicio = {
     async guardarCorreo(correo) {
       const usuario = auth.currentUser
       if (!usuario) throw new Error("No hay sesión para guardar el correo.")
+      const verificar = opciones.verificarCorreo ?? verifyBeforeUpdateEmail
+      const borrar = opciones.borrarUsuario ?? deleteUser
       try {
-        await updateEmail(usuario, correo)
-        await usuario.reload()
-        await sendEmailVerification(usuario)
-        return { tipo: "guardado", usuario: mapearUsuario(usuario) }
+        await verificar(usuario, correo, { url: URL_CONFIRMAR_CORREO })
+        return {
+          tipo: "guardado",
+          usuario: { ...mapearUsuario(usuario), correo, correoVerificado: false },
+        }
       } catch (error) {
         if (codigoDe(error) === "auth/email-already-in-use") {
-          await deleteUser(usuario)
+          await borrar(usuario)
           return { tipo: "ya-es-de-google" } satisfies ResultadoCorreo
         }
         throw error

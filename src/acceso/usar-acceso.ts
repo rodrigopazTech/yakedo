@@ -5,7 +5,13 @@ import {
   leerMetodoEntrada,
   type AlmacenClave,
 } from "./almacen-metodo.ts"
-import { limitarCodigo, puedePedirOtroCodigo, textoDeErrorCodigo, textoDeEspera } from "./codigo.ts"
+import {
+  esFalloDeRed,
+  limitarCodigo,
+  puedePedirOtroCodigo,
+  textoDeErrorCodigo,
+  textoDeEspera,
+} from "./codigo.ts"
 import {
   confirmarCodigo,
   entrarConGoogle,
@@ -92,6 +98,7 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
     servicio ? { nombre: "cargando" } : { nombre: "bienvenida" },
   )
   const [dialogo, setDialogo] = useState<DialogoAcceso | null>(null)
+  const [entradaPendiente, setEntradaPendiente] = useState<UsuarioSesion | null>(null)
   const [usuario, setUsuario] = useState<UsuarioSesion | null>(null)
   const [metodo, setMetodo] = useState<MetodoEntrada | null>(null)
   const [ocupado, setOcupado] = useState(false)
@@ -141,6 +148,12 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
     setPaso({ nombre: "dentro", confirmarCierre: false })
   }
 
+  function avisoDeGoogle(error: unknown) {
+    const codigo = typeof error === "object" && error && "code" in error ? String(error.code) : ""
+    if (codigo === "auth/popup-closed-by-user" || codigo === "auth/cancelled-popup-request") return
+    setDialogo(esFalloDeRed(error) ? { tipo: "sin-red" } : { tipo: "fallo" })
+  }
+
   async function aplicarCodigo(verificacionId: string, codigo: string, vinculando: boolean) {
     if (!servicio) return
     setOcupado(true)
@@ -148,6 +161,12 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
       const resultado = vinculando
         ? await servicio.confirmarVinculoTelefono(verificacionId, codigo)
         : await confirmarCodigo(servicio, verificacionId, codigo)
+
+      if (resultado.tipo === "sin-red") {
+        setDialogo({ tipo: "sin-red" })
+        setPaso((actual) => (actual.nombre === "codigo" ? { ...actual, error: null } : actual))
+        return
+      }
 
       if (resultado.tipo !== "sesion") {
         setPaso((actual) =>
@@ -222,8 +241,13 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
         vinculando: paso.vinculando,
       })
       setReloj(Date.now())
-    } catch {
-      setPaso({ ...paso, error: TEXTO_FALLO_ENVIO })
+    } catch (error) {
+      if (esFalloDeRed(error)) {
+        setDialogo({ tipo: "sin-red" })
+        setPaso({ ...paso, error: null })
+      } else {
+        setPaso({ ...paso, error: TEXTO_FALLO_ENVIO })
+      }
     } finally {
       setOcupado(false)
     }
@@ -275,7 +299,12 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
           })
           setReloj(Date.now())
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (esFalloDeRed(error)) {
+            setDialogo({ tipo: "sin-red" })
+            setPaso((actual) => (actual.nombre === "codigo" ? { ...actual, error: null } : actual))
+            return
+          }
           setPaso((actual) =>
             actual.nombre === "codigo" ? { ...actual, error: TEXTO_FALLO_ENVIO } : actual,
           )
@@ -305,13 +334,7 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
           }
           entrarDentro(resultado.usuario, "google")
         })
-        .catch((error: unknown) => {
-          const codigo = typeof error === "object" && error && "code" in error ? String(error.code) : ""
-          if (codigo === "auth/popup-closed-by-user" || codigo === "auth/cancelled-popup-request") {
-            return
-          }
-          setDialogo({ tipo: "sin-red" })
-        })
+        .catch((error: unknown) => avisoDeGoogle(error))
         .finally(() => setOcupado(false))
     },
     escribirCorreo(valor) {
@@ -347,14 +370,22 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
             setDialogo({ tipo: "coincide", correo: valor })
             return
           }
-          entrarDentro(resultado.usuario, metodo ?? "telefono")
+          setEntradaPendiente(resultado.usuario)
+          setDialogo({ tipo: "enlace-correo" })
         })
-        .catch(() => {
-          setDialogo({ tipo: "sin-red" })
+        .catch((error: unknown) => {
+          setDialogo({ tipo: esFalloDeRed(error) ? "sin-red" : "fallo-correo" })
         })
         .finally(() => setOcupado(false))
     },
     cerrarDialogo() {
+      if (dialogo?.tipo === "enlace-correo" && entradaPendiente) {
+        const entrante = entradaPendiente
+        setEntradaPendiente(null)
+        setDialogo(null)
+        entrarDentro(entrante, metodo ?? "telefono")
+        return
+      }
       setDialogo(null)
     },
     continuarCoincidencia() {
@@ -366,6 +397,7 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
           .enlazarGooglePendiente()
           .then((enlace) => {
             if (enlace.tipo === "sesion") entrarDentro(enlace.usuario, "google")
+            else if (enlace.tipo === "sin-red") setDialogo({ tipo: "sin-red" })
           })
           .finally(() => setOcupado(false))
         return
@@ -376,7 +408,7 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
           .then((resultado) => {
             if (resultado.tipo === "sesion") entrarDentro(resultado.usuario, "google")
           })
-          .catch(() => setDialogo({ tipo: "sin-red" }))
+          .catch((error: unknown) => avisoDeGoogle(error))
           .finally(() => setOcupado(false))
       }
     },

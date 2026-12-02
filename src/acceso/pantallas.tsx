@@ -30,9 +30,12 @@ import {
   TEXTO_CUENTAS_DISTINTAS,
   TEXTO_CUENTAS_DISTINTAS_APOYO,
   TEXTO_ENTENDIDO,
+  TEXTO_ENLACE_CORREO,
   TEXTO_ENVIANDO,
   TEXTO_ESLOGAN,
+  TEXTO_FALLO_CORREO,
   TEXTO_FALLO_ENVIO,
+  TEXTO_FALLO_VERIFICACION,
   TEXTO_MISMA_CUENTA,
   TEXTO_MISMA_CUENTA_APOYO,
   TEXTO_REENVIAR,
@@ -87,21 +90,29 @@ function DialogoSobreAcceso({
   const titulo =
     dialogo.tipo === "sin-red"
       ? TEXTO_SIN_RED_TITULO
-      : dialogo.tipo === "coincide"
-        ? TEXTO_MISMA_CUENTA
-        : TEXTO_CUENTAS_DISTINTAS
+      : dialogo.tipo === "fallo"
+        ? TEXTO_FALLO_VERIFICACION
+        : dialogo.tipo === "fallo-correo"
+          ? TEXTO_FALLO_CORREO
+          : dialogo.tipo === "enlace-correo"
+            ? TEXTO_ENLACE_CORREO
+            : dialogo.tipo === "coincide"
+              ? TEXTO_MISMA_CUENTA
+              : TEXTO_CUENTAS_DISTINTAS
   const apoyo =
     dialogo.tipo === "sin-red"
       ? TEXTO_SIN_RED
-      : dialogo.tipo === "coincide"
-        ? TEXTO_MISMA_CUENTA_APOYO
-        : TEXTO_CUENTAS_DISTINTAS_APOYO
+      : dialogo.tipo === "fallo" || dialogo.tipo === "fallo-correo" || dialogo.tipo === "enlace-correo"
+        ? null
+        : dialogo.tipo === "coincide"
+          ? TEXTO_MISMA_CUENTA_APOYO
+          : TEXTO_CUENTAS_DISTINTAS_APOYO
 
   return (
     <div className="ajustes-velo" role="presentation">
       <div className="dialogo-cierre" role="dialog" aria-modal="true" aria-labelledby="titulo-dialogo">
         <h2 id="titulo-dialogo">{titulo}</h2>
-        <p className="dialogo-cuerpo">{apoyo}</p>
+        {apoyo ? <p className="dialogo-cuerpo">{apoyo}</p> : null}
         {dialogo.tipo === "coincide" ? <p className="dialogo-dato">{dialogo.correo}</p> : null}
         {dialogo.tipo === "distintas" ? (
           <div className="dialogo-dato">
@@ -145,7 +156,7 @@ function Marco({
           <>
             <h1 className="acceso-lema">Tu caja gratis, tu lana completa.</h1>
             <p className="acceso-apoyo">
-              Cobra con CoDi y en efectivo desde esta tablet. Sin terminal y sin comisión.
+              Cobra con CoDi y en efectivo desde este dispositivo. Sin terminal y sin comisión.
             </p>
           </>
         ) : (
@@ -204,17 +215,21 @@ export function PantallaNumero({
   error,
   ocupado,
   vinculando,
+  dialogo,
   alCambiar,
   alEnviar,
   alRegresar,
+  alCerrarDialogo,
 }: {
   digitos: string
   error: string | null
   ocupado: boolean
   vinculando: boolean
+  dialogo: DialogoAcceso | null
   alCambiar: (valor: string) => void
   alEnviar: () => void
   alRegresar: () => void
+  alCerrarDialogo: () => void
 }) {
   return (
     <Marco bienvenida={false} arriba>
@@ -264,6 +279,9 @@ export function PantallaNumero({
           {ocupado ? TEXTO_ENVIANDO : "Enviar código"}
         </button>
       </form>
+      {dialogo ? (
+        <DialogoSobreAcceso dialogo={dialogo} alCerrar={alCerrarDialogo} alContinuar={alCerrarDialogo} />
+      ) : null}
     </Marco>
   )
 }
@@ -274,18 +292,22 @@ export function PantallaCodigo({
   error,
   espera,
   ocupado,
+  dialogo,
   alCambiar,
   alCambiarNumero,
   alPedirOtro,
+  alCerrarDialogo,
 }: {
   telefonoVisible: string
   codigo: string
   error: string | null
   espera: string | null
   ocupado: boolean
+  dialogo: DialogoAcceso | null
   alCambiar: (valor: string) => void
   alCambiarNumero: () => void
   alPedirOtro: () => void
+  alCerrarDialogo: () => void
 }) {
   const entrada = useRef<HTMLInputElement>(null)
   const casillas = Array.from({ length: 6 }, (_, indice) => codigo[indice] ?? "")
@@ -347,6 +369,9 @@ export function PantallaCodigo({
           </button>
         )}
       </div>
+      {dialogo ? (
+        <DialogoSobreAcceso dialogo={dialogo} alCerrar={alCerrarDialogo} alContinuar={alCerrarDialogo} />
+      ) : null}
     </Marco>
   )
 }
@@ -546,7 +571,7 @@ export function PantallaAjustes({
         </section>
         <section className="ajustes-tarjeta ajustes-sesion" aria-label="Sesión">
           <h2>Sesión</h2>
-          <p>Ciérrala si vas a prestar o cambiar la tablet.</p>
+          <p>Ciérrala si vas a prestar o cambiar el dispositivo.</p>
           <button
             className={hayCobroActivo ? "boton-cerrar boton-cerrar-bloqueado" : "boton-cerrar"}
             type="button"

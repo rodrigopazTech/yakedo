@@ -50,3 +50,17 @@ export function clasificarErrorCodigo(codigoFirebase: string): ErrorCodigo | "ot
 
   return "otro"
 }
+
+export function esFalloDeRed(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "auth/network-request-failed"
+  )
+}
+
+/** La falta de internet usa el diálogo de red. Lo demás, el texto genérico. */
+export function dialogoDeFallo(error: unknown): "sin-red" | "fallo" {
+  return esFalloDeRed(error) ? "sin-red" : "fallo"
+}

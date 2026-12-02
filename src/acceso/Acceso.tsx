@@ -45,9 +45,11 @@ export function Acceso({
         error={paso.error}
         ocupado={vista.ocupado}
         vinculando={paso.vinculando}
+        dialogo={vista.dialogo}
         alCambiar={vista.escribirNumero}
         alEnviar={vista.enviarNumero}
         alRegresar={vista.volver}
+        alCerrarDialogo={vista.cerrarDialogo}
       />
     )
   }
@@ -60,9 +62,11 @@ export function Acceso({
         error={paso.error}
         espera={vista.textoEspera}
         ocupado={vista.ocupado}
+        dialogo={vista.dialogo}
         alCambiar={vista.escribirCodigo}
         alCambiarNumero={vista.regresarAlNumero}
         alPedirOtro={vista.pedirOtro}
+        alCerrarDialogo={vista.cerrarDialogo}
       />
     )
   }
