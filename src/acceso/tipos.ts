@@ -2,6 +2,8 @@ export type MetodoEntrada = "telefono" | "google"
 
 export type DialogoAcceso =
   | { tipo: "sin-red" }
+  | { tipo: "fallo" }
+  | { tipo: "enlace-correo" }
   | { tipo: "coincide"; correo: string }
   | { tipo: "distintas"; cuenta: string; google: string }
 
@@ -26,6 +28,7 @@ export type ResultadoCodigo =
   | { tipo: "incorrecto" }
   | { tipo: "vencido" }
   | { tipo: "otro" }
+  | { tipo: "sin-red" }
 
 export interface ServicioAuth {
   enviarCodigo(telefonoE164: string): Promise<string>

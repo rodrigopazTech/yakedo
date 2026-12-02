@@ -161,7 +161,7 @@ export function Landing({
               </h1>
               <p className="lp-bajada">
                 El punto de venta gratuito para pequeños negocios en México. Sin rentas, sin
-                terminales y directo desde tu tablet o computadora.
+                terminales y directo desde tu dispositivo o computadora.
               </p>
 
               <div className="lp-hero-acciones">
@@ -193,7 +193,7 @@ export function Landing({
               <div className="lp-hero-foto-marco">
                 <img
                   src={heroComercio}
-                  alt="Dueña de cafetería en México cobrando con tablet a una clienta con celular"
+                  alt="Dueña de cafetería en México cobrando con un dispositivo a una clienta con celular"
                   className="lp-hero-foto"
                 />
                 <span className="lp-chip-foto">
@@ -231,7 +231,7 @@ export function Landing({
             <article>
               <span className="lp-metrica-tag">Sin rentas ni cables</span>
               <strong>Solo tu pantalla</strong>
-              <p>Ábrelo en tu tablet o computadora y empieza hoy.</p>
+              <p>Ábrelo en tu dispositivo o computadora y empieza hoy.</p>
             </article>
           </div>
         </section>

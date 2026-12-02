@@ -5,6 +5,8 @@ import {
   ESPERA_OTRO_CODIGO_MS,
   clasificarErrorCodigo,
   codigoCompleto,
+  dialogoDeFallo,
+  esFalloDeRed,
   limitarCodigo,
   puedePedirOtroCodigo,
   textoDeEspera,
@@ -110,6 +112,11 @@ describe("código SMS", () => {
     expect(clasificarErrorCodigo("auth/code-expired")).toBe("vencido")
     expect(clasificarErrorCodigo("auth/invalid-verification-id")).toBe("vencido")
     expect(clasificarErrorCodigo("auth/network-request-failed")).toBe("otro")
+    expect(esFalloDeRed({ code: "auth/network-request-failed" })).toBe(true)
+    expect(esFalloDeRed({ code: "auth/invalid-api-key" })).toBe(false)
+    expect(esFalloDeRed(new Error("sin código"))).toBe(false)
+    expect(dialogoDeFallo({ code: "auth/network-request-failed" })).toBe("sin-red")
+    expect(dialogoDeFallo({ code: "auth/operation-not-allowed" })).toBe("fallo")
   })
 
   it("cuenta la espera y deja pedir otro código al terminar", async () => {

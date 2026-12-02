@@ -1,13 +1,33 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { defineConfig, type Plugin } from "vitest/config";
+import {
+  mensajeVariablesFirebaseFaltantes,
+  variablesFirebaseFaltantes,
+} from "./src/chequeo/exigir-firebase.ts";
+
+/** Solo corre en `vite build` de producción. Dev, tests y emuladores no pasan por aquí. */
+function exigirConfiguracionFirebase(): Plugin {
+  let faltantes: string[] = [];
+  return {
+    name: "exigir-configuracion-firebase",
+    apply: "build",
+    configResolved(config) {
+      faltantes = config.mode === "production" ? variablesFirebaseFaltantes(config.env) : [];
+    },
+    buildStart() {
+      if (faltantes.length === 0) return;
+      this.error(mensajeVariablesFirebaseFaltantes(faltantes));
+    },
+  };
+}
 
 const authDelNavegador = fileURLToPath(
   new URL("./node_modules/@firebase/auth/dist/esm/index.js", import.meta.url),
 );
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), exigirConfiguracionFirebase()],
   resolve: {
     alias: {
       // Vitest corre en Node y esa compilación no trae el teléfono.

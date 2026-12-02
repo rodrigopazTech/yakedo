@@ -6,6 +6,7 @@ import {
   getAuth,
   signInWithCredential,
   signOut,
+  updateEmail,
   type Auth,
 } from "firebase/auth"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
@@ -77,12 +78,19 @@ async function codigoDel(telefonoE164: string): Promise<string> {
 async function confirmarAviso(correo: string): Promise<void> {
   const respuesta = await fetch(`${HOST}/emulator/v1/projects/${PROYECTO}/oobCodes`)
   const datos = (await respuesta.json()) as {
-    oobCodes: { email: string; oobCode: string; requestType: string }[]
+    oobCodes: { email: string; newEmail?: string; oobCode: string; requestType: string }[]
   }
-  const aviso = [...datos.oobCodes]
-    .reverse()
-    .find((item) => item.email === correo && item.requestType === "VERIFY_EMAIL")
-  if (!aviso) throw new Error(`No hay aviso para ${correo}.`)
+  const aviso = [...datos.oobCodes].reverse().find(
+    (item) =>
+      (item.requestType === "VERIFY_EMAIL" && item.email === correo) ||
+      (item.requestType === "VERIFY_AND_CHANGE_EMAIL" && item.newEmail === correo),
+  )
+  if (!aviso) {
+    const vistos = datos.oobCodes
+      .map((item) => `${item.requestType}:${item.newEmail ?? item.email}`)
+      .join(", ")
+    throw new Error(`No hay aviso para ${correo}. Códigos: ${vistos || "ninguno"}.`)
+  }
   const actualizacion = await fetch(
     `${HOST}/identitytoolkit.googleapis.com/v1/accounts:update?key=${CLAVE}`,
     {
@@ -92,6 +100,17 @@ async function confirmarAviso(correo: string): Promise<void> {
     },
   )
   if (!actualizacion.ok) throw new Error(await actualizacion.text())
+}
+
+/**
+ * El emulador no manda VERIFY_AND_CHANGE_EMAIL si la cuenta de teléfono
+ * todavía no tiene correo. En producción sí se puede, con la protección
+ * de enumeración activada.
+ */
+async function correoPrevioEnEmulador(): Promise<void> {
+  const usuario = auth.currentUser
+  if (!usuario) throw new Error("No hay sesión para preparar el correo.")
+  await updateEmail(usuario, `previo-${usuario.uid}@comercio.mx`)
 }
 
 function crearServicio(): ServicioAuth {
@@ -215,8 +234,13 @@ describe("emulador de Auth", () => {
     const correo = "mismo@comercio.mx"
     const servicio = crearServicio()
     const telefono = await entrarConTelefono(servicio, telefonoNuevo())
+    await correoPrevioEnEmulador()
     const guardado = await servicio.guardarCorreo(correo)
     expect(guardado.tipo).toBe("guardado")
+    if (guardado.tipo === "guardado") {
+      expect(guardado.usuario.correo).toBe(correo)
+      expect(guardado.usuario.correoVerificado).toBe(false)
+    }
     await confirmarAviso(correo)
     const fresco = await servicio.recargarUsuario()
     expect(fresco?.correoVerificado).toBe(true)
@@ -232,6 +256,7 @@ describe("emulador de Auth", () => {
   it("deja dos negocios si los correos son distintos", async () => {
     const servicio = crearServicio()
     const telefono = await entrarConTelefono(servicio, telefonoNuevo())
+    await correoPrevioEnEmulador()
     await servicio.guardarCorreo("ana@comercio.mx")
     const google = await entrarConGoogle(servicio, "otro@comercio.mx", "google-otro")
     expect(google.tipo).toBe("sesion")
@@ -251,6 +276,7 @@ describe("emulador de Auth", () => {
     const digitos = telefonoNuevo()
     const telefono = await entrarConTelefono(servicio, digitos)
     expect(mismoNegocio(telefono.uid, google.usuario.uid)).toBe(false)
+    await correoPrevioEnEmulador()
     const choque = await servicio.guardarCorreo(correo)
     expect(choque.tipo).toBe("ya-es-de-google")
     expect(auth.currentUser).toBeNull()
@@ -271,12 +297,15 @@ describe("emulador de Auth", () => {
     expect(vinculo.usuario.correo).toBe(correo)
   })
 
-  it("no vuelve a pedir el correo si ya está guardado", async () => {
+  it("no vuelve a pedir el correo si el enlace ya se confirmó", async () => {
     const servicio = crearServicio()
     const digitos = telefonoNuevo()
     const primero = await entrarConTelefono(servicio, digitos)
+    await correoPrevioEnEmulador()
     const guardado = await servicio.guardarCorreo("guardado@comercio.mx")
     expect(guardado.tipo).toBe("guardado")
+    if (guardado.tipo === "guardado") expect(guardado.usuario.correoVerificado).toBe(false)
+    await confirmarAviso("guardado@comercio.mx")
     await servicio.cerrarSesion()
 
     const segundo = await entrarConTelefono(servicio, digitos)
