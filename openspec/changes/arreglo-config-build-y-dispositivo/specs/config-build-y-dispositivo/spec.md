@@ -34,7 +34,7 @@ El repositorio SHALL incluir `.env.example` con los seis nombres `VITE_FIREBASE_
 
 ### Requirement: Textos de dispositivo
 
-Los textos visibles SHALL decir «dispositivo» en lugar de «tablet», con concordancia. `TEXTO_SIN_RED` SHALL ser «Para entrar, este dispositivo tiene que estar conectado.». `TEXTO_INTERNET_APOYO` SHALL ser «Para vender y cobrar, este dispositivo tiene que estar conectado.». La bienvenida SHALL decir «desde este dispositivo».
+En el acceso y en la venta, los textos visibles SHALL decir «dispositivo» en lugar de «tablet», con concordancia. `TEXTO_SIN_RED` SHALL ser «Para entrar, este dispositivo tiene que estar conectado.». `TEXTO_INTERNET_APOYO` SHALL ser «Para vender y cobrar, este dispositivo tiene que estar conectado.». La bienvenida SHALL decir «desde este dispositivo». La landing SHALL decir «tu tablet, celular o computadora» en los dos lugares que ofrecen desde dónde abrirlo, y el texto alternativo de la foto SHALL seguir siendo «Dueña de cafetería en México cobrando con tablet a una clienta con celular».
 
 #### Scenario: Acceso sin internet
 
@@ -45,6 +45,11 @@ Los textos visibles SHALL decir «dispositivo» en lugar de «tablet», con conc
 
 - **WHEN** se muestra la bienvenida del acceso
 - **THEN** el apoyo incluye «desde este dispositivo»
+
+#### Scenario: Landing
+
+- **WHEN** se leen la bajada y el bloque de pantalla de la landing
+- **THEN** ambos dicen «tu tablet, celular o computadora» y la foto conserva «cobrando con tablet a una clienta con celular»
 
 ### Requirement: Red distinta de otros fallos
 
@@ -67,7 +72,7 @@ Ante `auth/network-request-failed` en el acceso con Google o por SMS, la interfa
 
 ### Requirement: Confirmar el correo con enlace
 
-Con la protección de enumeración de correos activa, confirmar «¿Es tu correo?» SHALL llamar a `verifyBeforeUpdateEmail` con `actionCodeSettings.url` igual a `https://yakedo-pos.web.app/`. SHALL NOT usar `updateEmail` para ese paso. Tras enviar el enlace, la interfaz SHALL mostrar «Te mandamos un enlace a tu correo para confirmarlo» y SHALL dejar continuar la entrada con ese correo pendiente de confirmar. `auth/email-already-in-use` SHALL seguir el manejo ya existente. Un error distinto de `auth/network-request-failed` en ese catch SHALL mostrar el texto genérico ya existente y SHALL NOT mostrar el texto de internet.
+Con la protección de enumeración de correos activa, confirmar «¿Es tu correo?» SHALL llamar a `verifyBeforeUpdateEmail` con `actionCodeSettings.url` igual a `https://yakedo-pos.web.app/`. SHALL NOT usar `updateEmail` para ese paso. Tras enviar el enlace, la interfaz SHALL mostrar «Te mandamos un enlace a tu correo para confirmarlo» y SHALL dejar continuar la entrada con ese correo pendiente de confirmar. `auth/email-already-in-use` SHALL seguir el manejo ya existente. Un error distinto de `auth/network-request-failed` en ese catch SHALL mostrar «No se pudo guardar el correo. Intenta otra vez.» y SHALL NOT mostrar el texto de internet ni el del código SMS.
 
 #### Scenario: Enlace enviado
 
@@ -82,7 +87,7 @@ Con la protección de enumeración de correos activa, confirmar «¿Es tu correo
 #### Scenario: Otro fallo al confirmar
 
 - **WHEN** confirmar el correo falla con `auth/operation-not-allowed` u otro error que no es `auth/network-request-failed`
-- **THEN** se muestra «No se pudo verificar el código. Intenta otra vez.» y no «Se necesita internet»
+- **THEN** se muestra «No se pudo guardar el correo. Intenta otra vez.» y no «Se necesita internet» ni «No se pudo verificar el código. Intenta otra vez.»
 
 #### Scenario: Sin red al confirmar
 

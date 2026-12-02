@@ -5,7 +5,7 @@ Un build de producción salió sin las variables `VITE_FIREBASE_*`. El acceso po
 ## What Changes
 
 - El build de producción falla, con un mensaje en español, si falta alguna de las seis variables web de Firebase.
-- Los textos visibles al usuario dicen «dispositivo», con concordancia, en lugar de «tablet».
+- En el acceso y en la venta, los textos visibles dicen «dispositivo» en lugar de «tablet». La landing dice «tu tablet, celular o computadora» y conserva el alt de la foto con tablet.
 - Un fallo `auth/network-request-failed` en Google o en el SMS muestra el texto de internet. Cualquier otro error de esos catch muestra el texto genérico que ya existía.
 - «Confirmar» en «¿Es tu correo?» manda el enlace con `verifyBeforeUpdateEmail` (la protección de enumeración de correos rechaza `updateEmail`) y deja entrar con el correo pendiente de confirmar.
 

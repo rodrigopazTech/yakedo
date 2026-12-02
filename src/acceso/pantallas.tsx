@@ -33,6 +33,7 @@ import {
   TEXTO_ENLACE_CORREO,
   TEXTO_ENVIANDO,
   TEXTO_ESLOGAN,
+  TEXTO_FALLO_CORREO,
   TEXTO_FALLO_ENVIO,
   TEXTO_FALLO_VERIFICACION,
   TEXTO_MISMA_CUENTA,
@@ -91,15 +92,17 @@ function DialogoSobreAcceso({
       ? TEXTO_SIN_RED_TITULO
       : dialogo.tipo === "fallo"
         ? TEXTO_FALLO_VERIFICACION
-        : dialogo.tipo === "enlace-correo"
-          ? TEXTO_ENLACE_CORREO
-          : dialogo.tipo === "coincide"
-            ? TEXTO_MISMA_CUENTA
-            : TEXTO_CUENTAS_DISTINTAS
+        : dialogo.tipo === "fallo-correo"
+          ? TEXTO_FALLO_CORREO
+          : dialogo.tipo === "enlace-correo"
+            ? TEXTO_ENLACE_CORREO
+            : dialogo.tipo === "coincide"
+              ? TEXTO_MISMA_CUENTA
+              : TEXTO_CUENTAS_DISTINTAS
   const apoyo =
     dialogo.tipo === "sin-red"
       ? TEXTO_SIN_RED
-      : dialogo.tipo === "fallo" || dialogo.tipo === "enlace-correo"
+      : dialogo.tipo === "fallo" || dialogo.tipo === "fallo-correo" || dialogo.tipo === "enlace-correo"
         ? null
         : dialogo.tipo === "coincide"
           ? TEXTO_MISMA_CUENTA_APOYO

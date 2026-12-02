@@ -6,7 +6,6 @@ import {
   type AlmacenClave,
 } from "./almacen-metodo.ts"
 import {
-  dialogoDeFallo,
   esFalloDeRed,
   limitarCodigo,
   puedePedirOtroCodigo,
@@ -375,7 +374,7 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
           setDialogo({ tipo: "enlace-correo" })
         })
         .catch((error: unknown) => {
-          setDialogo({ tipo: dialogoDeFallo(error) })
+          setDialogo({ tipo: esFalloDeRed(error) ? "sin-red" : "fallo-correo" })
         })
         .finally(() => setOcupado(false))
     },

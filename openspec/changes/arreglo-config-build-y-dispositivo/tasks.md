@@ -14,7 +14,7 @@
 ## 4. Correo pendiente
 
 - [x] 4.1 Sustituir `updateEmail` y `sendEmailVerification` en `guardarCorreo` por `verifyBeforeUpdateEmail` con la url `https://yakedo-pos.web.app/`. Conservar `auth/email-already-in-use`.
-- [x] 4.2 Tras enviar el enlace, mostrar «Te mandamos un enlace a tu correo para confirmarlo» y continuar como correo pendiente, sin bloquear la entrada. Los demás errores de ese catch que no sean de red usan el texto genérico.
+- [x] 4.2 Tras enviar el enlace, mostrar «Te mandamos un enlace a tu correo para confirmarlo» y continuar como correo pendiente, sin bloquear la entrada. Los demás errores de ese catch que no sean de red dicen «No se pudo guardar el correo. Intenta otra vez.».
 
 ## 5. Verificación
 

@@ -3,6 +3,7 @@ export type MetodoEntrada = "telefono" | "google"
 export type DialogoAcceso =
   | { tipo: "sin-red" }
   | { tipo: "fallo" }
+  | { tipo: "fallo-correo" }
   | { tipo: "enlace-correo" }
   | { tipo: "coincide"; correo: string }
   | { tipo: "distintas"; cuenta: string; google: string }

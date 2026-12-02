@@ -75,6 +75,8 @@ export const TEXTO_FALLO_ENVIO = "No se pudo enviar el código. Intenta otra vez
 
 export const TEXTO_FALLO_VERIFICACION = "No se pudo verificar el código. Intenta otra vez."
 
+export const TEXTO_FALLO_CORREO = "No se pudo guardar el correo. Intenta otra vez."
+
 export const TEXTO_SIN_RED_TITULO = "Se necesita internet"
 
 export const TEXTO_SIN_RED = "Para entrar, este dispositivo tiene que estar conectado."

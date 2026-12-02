@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import type { ActionCodeSettings, Auth, User } from "firebase/auth"
-import { dialogoDeFallo } from "./codigo.ts"
-import { TEXTO_ENLACE_CORREO, TEXTO_FALLO_VERIFICACION, TEXTO_SIN_RED } from "./textos.ts"
+import { esFalloDeRed } from "./codigo.ts"
+import { TEXTO_ENLACE_CORREO, TEXTO_FALLO_CORREO, TEXTO_FALLO_VERIFICACION } from "./textos.ts"
 import { crearServicioFirebase, URL_CONFIRMAR_CORREO } from "./servicio-firebase.ts"
 
 const fuente = readFileSync(new URL("./servicio-firebase.ts", import.meta.url), "utf8")
@@ -81,13 +81,14 @@ describe("confirmar correo con enlace", () => {
     await expect(servicio.guardarCorreo("ana@comercio.mx")).rejects.toMatchObject({
       code: "auth/operation-not-allowed",
     })
-    expect(dialogoDeFallo(errorCon("auth/operation-not-allowed"))).toBe("fallo")
-    expect(dialogoDeFallo(errorCon("auth/invalid-email"))).toBe("fallo")
-    expect(dialogoDeFallo(errorCon("auth/network-request-failed"))).toBe("sin-red")
-    expect(acceso).toContain("dialogoDeFallo")
+    expect(esFalloDeRed(errorCon("auth/operation-not-allowed"))).toBe(false)
+    expect(esFalloDeRed(errorCon("auth/network-request-failed"))).toBe(true)
+    expect(acceso).toContain('tipo: esFalloDeRed(error) ? "sin-red" : "fallo-correo"')
     expect(acceso).toContain('tipo: "enlace-correo"')
+    expect(pantallas).toContain("TEXTO_FALLO_CORREO")
     expect(pantallas).toContain("TEXTO_ENLACE_CORREO")
     expect(TEXTO_ENLACE_CORREO).toBe("Te mandamos un enlace a tu correo para confirmarlo")
-    expect(TEXTO_FALLO_VERIFICACION).not.toBe(TEXTO_SIN_RED)
+    expect(TEXTO_FALLO_CORREO).toBe("No se pudo guardar el correo. Intenta otra vez.")
+    expect(TEXTO_FALLO_CORREO).not.toBe(TEXTO_FALLO_VERIFICACION)
   })
 })
