@@ -128,6 +128,41 @@ function meta(valor: unknown): PagoQr["metadata"] {
   }
 }
 
+/** Solo el escalar `datePaid`, para el log del webhook. Sin el resto del payload. */
+export function datePaidCrudo(json: unknown): string | number | null {
+  const obj = objeto(json)
+  const anidado = objeto(obj.data ?? obj.payload)
+  const fuente = anidado.datePaid != null ? anidado : obj
+  const valor = fuente.datePaid
+  if (typeof valor === "number" && Number.isFinite(valor)) return valor
+  if (typeof valor === "string" && valor.trim()) return valor.trim()
+  return null
+}
+
+export function webhookEscribio(resultado: string): boolean {
+  return resultado !== "incompleto" && resultado !== "repetido" && resultado !== "firma" && resultado !== "metodo"
+}
+
+/** Log del webhook. Solo tiempos y el resultado; sin cuerpo, firma, secreto ni datos de la persona. */
+export function lineaTiempoWebhook(entrada: {
+  recibidoEn: number
+  webhookTimestamp: string
+  datePaid: string | number | null
+  duracionMs: number
+  escrito: boolean
+  resultado: string
+}): string {
+  return JSON.stringify({
+    msg: "webhookPey",
+    recibidoEn: new Date(entrada.recibidoEn).toISOString(),
+    webhookTimestamp: entrada.webhookTimestamp,
+    datePaid: entrada.datePaid,
+    duracionMs: entrada.duracionMs,
+    escrito: entrada.escrito,
+    resultado: entrada.resultado,
+  })
+}
+
 export function leerPagoQr(json: unknown): PagoQr | null {
   const obj = objeto(json)
   const tipo = texto(obj.type) ?? texto(obj.event)

@@ -6,7 +6,7 @@ import {
   setPersistence,
 } from "firebase/auth";
 import { connectFirestoreEmulator, getFirestore, type Firestore } from "firebase/firestore";
-import { connectFunctionsEmulator, getFunctions, type Functions } from "firebase/functions";
+import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from "firebase/functions";
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from "firebase/storage";
 import { crearServicioFirebase } from "./acceso/servicio-firebase.ts";
 import type { ServicioAuth } from "./acceso/tipos.ts";
@@ -40,6 +40,7 @@ export function iniciarFirebase(): FirebaseApp | null {
 
   const app = initializeApp(leerConfiguracionFirebase());
   const auth = getAuth(app);
+  auth.languageCode = "es-419";
 
   if (import.meta.env.DEV) {
     connectAuthEmulator(auth, EMULADORES.auth, { disableWarnings: true });
@@ -83,6 +84,19 @@ export function servicioDeAuth(): ServicioAuth | null {
     servicioIniciado = null;
     return null;
   }
-  servicioIniciado = crearServicioFirebase(getAuth(app));
+  servicioIniciado = crearServicioFirebase(getAuth(app), {
+    anotarCorreoPendiente: async (correo) => {
+      const datos = datosDeFirebase();
+      if (!datos) throw new Error("Falta la configuración de Firebase.");
+      await httpsCallable(datos.functions, "anotarCorreoPendiente")({ correo });
+    },
+    reenviarCorreoPendiente: async (correo) => {
+      const datos = datosDeFirebase();
+      if (!datos) throw new Error("Falta la configuración de Firebase.");
+      const respuesta = await httpsCallable(datos.functions, "reenviarCorreoPendiente")({ correo });
+      const cuerpo = respuesta.data as { ok?: boolean };
+      if (!cuerpo.ok) throw new Error("no-se-pudo-reenviar");
+    },
+  });
   return servicioIniciado;
 }

@@ -69,6 +69,7 @@ function servicioFalso(parcial: Partial<ServicioAuth> = {}): ServicioAuth {
     correoGooglePendiente: () => null,
     guardarCorreo: () => Promise.reject(new Error("no debía guardar")),
     reenviarAvisoCorreo: () => Promise.reject(new Error("no debía reenviar")),
+    reenviarCorreoPendiente: () => Promise.reject(new Error("no debía reenviar el pendiente")),
     recargarUsuario: () => Promise.resolve(null),
     confirmarVinculoTelefono: () => Promise.reject(new Error("no debía vincular")),
     cerrarSesion: () => Promise.resolve(),
@@ -247,6 +248,7 @@ describe("diseño y sesión en el cliente", () => {
   })
 
   it("guarda la sesión en el navegador y manda el reCAPTCHA invisible", () => {
+    expect(firebase).toContain('auth.languageCode = "es-419"')
     expect(firebase).toContain("browserLocalPersistence")
     expect(firebase).toContain("setPersistence")
     expect(firebase).toContain("appVerificationDisabledForTesting")

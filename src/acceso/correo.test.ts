@@ -91,4 +91,43 @@ describe("confirmar correo con enlace", () => {
     expect(TEXTO_FALLO_CORREO).toBe("No se pudo guardar el correo. Intenta otra vez.")
     expect(TEXTO_FALLO_CORREO).not.toBe(TEXTO_FALLO_VERIFICACION)
   })
+
+  it("anota el correo pendiente después de mandar el enlace", async () => {
+    const anotados: string[] = []
+    const servicio = crearServicioFirebase(authCon(usuarioFirebase()), {
+      verificarCorreo: async () => undefined,
+      anotarCorreoPendiente: async (correo) => {
+        anotados.push(correo)
+      },
+    })
+
+    await servicio.guardarCorreo("ana@comercio.mx")
+
+    expect(anotados).toEqual(["ana@comercio.mx"])
+  })
+
+  it("no anota el correo si ya es de otra cuenta", async () => {
+    let anotados = 0
+    const servicio = crearServicioFirebase(authCon(usuarioFirebase()), {
+      verificarCorreo: async () => {
+        throw errorCon("auth/email-already-in-use")
+      },
+      borrarUsuario: async () => undefined,
+      anotarCorreoPendiente: async () => {
+        anotados += 1
+      },
+    })
+
+    await expect(servicio.guardarCorreo("ana@comercio.mx")).resolves.toEqual({ tipo: "ya-es-de-google" })
+    expect(anotados).toBe(0)
+  })
+
+  it("deja reintentar el correo y ofrece salir sin guardar el diálogo", () => {
+    expect(acceso).toContain('dialogo?.tipo === "fallo-correo" || dialogo?.tipo === "sin-red"')
+    expect(acceso).toContain("setPedirSalida(true)")
+    expect(acceso).not.toContain("sessionStorage")
+    expect(pantallas).toContain("Cerrar sesión")
+    expect(pantallas).toContain("TEXTO_CORREO_PENDIENTE")
+    expect(pantallas).toContain("TEXTO_CAMBIAR_CORREO")
+  })
 })

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { PantallaAjustes } from "../acceso/pantallas.tsx"
+import { httpsCallable } from "firebase/functions"
+import { DialogoCierreSesion, PantallaAjustes } from "../acceso/pantallas.tsx"
+import { TEXTO_REVISION_CORREO } from "../acceso/textos.ts"
 import type { MetodoEntrada, UsuarioSesion } from "../acceso/tipos.ts"
 import { datosDeFirebase } from "../firebase.ts"
 import {
@@ -44,6 +46,7 @@ export function Aplicacion({
   alCancelarCierre,
   alConfirmarCierre,
   alVincular,
+  alCorreoPendiente,
 }: {
   usuario: UsuarioSesion
   metodo: MetodoEntrada
@@ -56,6 +59,7 @@ export function Aplicacion({
   alCancelarCierre: () => void
   alConfirmarCierre: () => void
   alVincular: () => void
+  alCorreoPendiente: (correo: string) => void
 }) {
   const firebase = useMemo(() => datosDeFirebase(), [])
   const servicio = useMemo<ServicioNegocio | null>(
@@ -79,8 +83,11 @@ export function Aplicacion({
   const [toast, setToast] = useState<string | null>(null)
   const [falloVisto, setFalloVisto] = useState<string | null>(null)
   const [pedirEdicion, setPedirEdicion] = useState(false)
+  const [revisarCorreo, setRevisarCorreo] = useState(false)
+  const [falloRevision, setFalloRevision] = useState(false)
   const ventaMontada = useRef(false)
   const llegada = useRef(false)
+  const revision = useRef<"no" | "pendiente" | "hecha">("no")
   const previa = useRef<CuentaDocumento | null>(null)
   const actualId = cuenta?.actual?.bankAccountId
   const actualEstado = cuenta?.actual?.estado
@@ -102,14 +109,42 @@ export function Aplicacion({
         setToast(texto)
         window.setTimeout(() => setToast((actualTexto) => (actualTexto === texto ? null : actualTexto)), 4000)
       }
-      if (!llegada.current) {
+      if (!recibido.negocio) {
+        if (!llegada.current) {
+          llegada.current = true
+          if (metodo === "google" && usuario.correo) setRevisarCorreo(true)
+          else setVista("alta")
+        }
+      } else if (!llegada.current || revision.current === "pendiente") {
         llegada.current = true
-        if (!recibido.negocio) setVista("alta")
-        else if (recibido.cuenta?.actual?.estado === "ACTIVE") setVista("venta")
-        else setVista("estado")
+        revision.current = "hecha"
+        setVista(recibido.cuenta?.actual?.estado === "ACTIVE" ? "venta" : "estado")
       }
     })
-  }, [usuario.uid])
+  }, [usuario.uid, usuario.correo, metodo])
+
+  useEffect(() => {
+    if (!revisarCorreo || falloRevision || !firebase || !usuario.correo || negocio) return
+    if (revision.current !== "no") return
+    revision.current = "pendiente"
+    const revisar = httpsCallable(firebase.functions, "revisarCorreoGoogle")
+    void revisar({})
+      .then((respuesta) => {
+        if (revision.current !== "pendiente") return
+        const datos = respuesta.data as { pendiente?: boolean }
+        if (datos.pendiente) {
+          alCorreoPendiente(usuario.correo ?? "")
+          return
+        }
+        revision.current = "hecha"
+        setVista("alta")
+      })
+      .catch(() => {
+        if (revision.current !== "pendiente") return
+        revision.current = "no"
+        setFalloRevision(true)
+      })
+  }, [revisarCorreo, falloRevision, firebase, negocio, usuario.correo, alCorreoPendiente])
 
   useEffect(() => {
     const pendiente = (actualEstado && actualEstado !== "ACTIVE") || (nuevaEstado && nuevaEstado !== "ACTIVE")
@@ -117,8 +152,25 @@ export function Aplicacion({
     void servicio.consultar().catch(() => undefined)
   }, [actualEstado, actualId, nuevaEstado, nuevaId, servicio])
 
-  if (!servicio) return <MarcoCargando>Falta la configuración de Firebase.</MarcoCargando>
-  if (vista === "cargando") return <MarcoCargando>Cargando tu negocio.</MarcoCargando>
+  const dialogoSalida = confirmarCierre ? (
+    <DialogoCierreSesion
+      texto={textoCierre}
+      ocupado={ocupado}
+      alCancelar={alCancelarCierre}
+      alConfirmar={alConfirmarCierre}
+    />
+  ) : null
+
+  if (!servicio || vista === "cargando" || falloRevision) {
+    return (
+      <>
+        <MarcoCargando alSalir={alPedirCierre} alReintentar={falloRevision ? () => setFalloRevision(false) : undefined}>
+          {falloRevision ? TEXTO_REVISION_CORREO : !servicio ? "Falta la configuración de Firebase." : "Cargando tu negocio."}
+        </MarcoCargando>
+        {dialogoSalida}
+      </>
+    )
+  }
 
   const vistaFormulario = vistaAlta({
     clabe,
@@ -237,6 +289,7 @@ export function Aplicacion({
           alTipo={setTipo}
           alAyuda={() => setAyuda(true)}
           alContinuar={() => void alta()}
+          alCerrarSesion={alPedirCierre}
         />
       ) : null}
       {vista === "estado" && negocio && bloqueEstado ? (
@@ -244,6 +297,7 @@ export function Aplicacion({
           negocio={negocio}
           bloque={bloqueEstado}
           alSeguir={() => setVista("venta")}
+          alCerrarSesion={alPedirCierre}
           alReintentar={() => {
             setNombre(negocio.nombre)
             setNombreLegal(negocio.nombreLegal)
@@ -368,6 +422,7 @@ export function Aplicacion({
         />
       ) : null}
       {toast ? <AvisoCuenta texto={toast} /> : null}
+      {vista === "ajustes" ? null : dialogoSalida}
     </>
   )
 }

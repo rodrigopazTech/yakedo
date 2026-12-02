@@ -25,7 +25,10 @@ import {
   TEXTO_CORREO_APOYO,
   TEXTO_CORREO_BOTON,
   TEXTO_CORREO_ETIQUETA,
+  TEXTO_CORREO_PENDIENTE,
+  TEXTO_CORREO_PENDIENTE_TITULO,
   TEXTO_CORREO_TITULO,
+  TEXTO_ENTRAR_TELEFONO,
   TEXTO_CUENTA_BLOQUEADA,
   TEXTO_CUENTAS_DISTINTAS,
   TEXTO_CUENTAS_DISTINTAS_APOYO,
@@ -39,6 +42,7 @@ import {
   TEXTO_MISMA_CUENTA,
   TEXTO_MISMA_CUENTA_APOYO,
   TEXTO_REENVIAR,
+  TEXTO_REENVIAR_CORREO,
   TEXTO_SEGUIR_CUENTA,
   TEXTO_SIN_RED,
   TEXTO_SIN_RED_TITULO,
@@ -78,14 +82,53 @@ function AvisoLegal() {
   )
 }
 
+export function DialogoCierreSesion({
+  texto,
+  ocupado,
+  alCancelar,
+  alConfirmar,
+}: {
+  texto: string
+  ocupado: boolean
+  alCancelar: () => void
+  alConfirmar: () => void
+}) {
+  return (
+    <div className="ajustes-velo" role="presentation">
+      <div className="dialogo-cierre" role="dialog" aria-modal="true" aria-labelledby="titulo-cierre">
+        <h2 id="titulo-cierre">{TEXTO_CIERRE_TITULO}</h2>
+        <p>{texto}</p>
+        <div className="dialogo-acciones">
+          <button className="boton-cancelar" type="button" onClick={alCancelar}>
+            Cancelar
+          </button>
+          <button className="boton-confirmar-cierre" type="button" onClick={alConfirmar} disabled={ocupado}>
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function DialogoSobreAcceso({
   dialogo,
+  ocupado = false,
+  avisoReenvio = null,
   alCerrar,
   alContinuar,
+  alCambiarCorreo,
+  alReenviar,
+  alTelefono,
 }: {
   dialogo: DialogoAcceso
+  ocupado?: boolean
+  avisoReenvio?: string | null
   alCerrar: () => void
   alContinuar: () => void
+  alCambiarCorreo?: () => void
+  alReenviar?: () => void
+  alTelefono?: () => void
 }) {
   const titulo =
     dialogo.tipo === "sin-red"
@@ -108,6 +151,30 @@ function DialogoSobreAcceso({
           ? TEXTO_MISMA_CUENTA_APOYO
           : TEXTO_CUENTAS_DISTINTAS_APOYO
 
+  if (dialogo.tipo === "correo-pendiente") {
+    return (
+      <div className="ajustes-velo" role="presentation">
+        <div className="dialogo-cierre" role="dialog" aria-modal="true" aria-labelledby="titulo-dialogo">
+          <h2 id="titulo-dialogo">{TEXTO_CORREO_PENDIENTE_TITULO}</h2>
+          <p className="dialogo-cuerpo">{TEXTO_CORREO_PENDIENTE}</p>
+          {avisoReenvio ? (
+            <p className="acceso-error" role="alert">
+              {avisoReenvio}
+            </p>
+          ) : null}
+          <div className="dialogo-acciones dialogo-acciones-columna">
+            <button className="boton-principal" type="button" onClick={alReenviar} disabled={ocupado}>
+              {TEXTO_REENVIAR_CORREO}
+            </button>
+            <button className="boton-secundario" type="button" onClick={alTelefono}>
+              {TEXTO_ENTRAR_TELEFONO}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="ajustes-velo" role="presentation">
       <div className="dialogo-cierre" role="dialog" aria-modal="true" aria-labelledby="titulo-dialogo">
@@ -127,6 +194,15 @@ function DialogoSobreAcceso({
             </button>
             <button className="boton-secundario" type="button" onClick={alCerrar}>
               Cancelar
+            </button>
+          </div>
+        ) : dialogo.tipo === "fallo-correo" && alCambiarCorreo ? (
+          <div className="dialogo-acciones dialogo-acciones-columna">
+            <button className="boton-principal" type="button" onClick={alCerrar}>
+              {TEXTO_ENTENDIDO}
+            </button>
+            <button className="boton-secundario" type="button" onClick={alCambiarCorreo}>
+              {TEXTO_CAMBIAR_CORREO}
             </button>
           </div>
         ) : (
@@ -171,17 +247,23 @@ function Marco({
 export function PantallaBienvenida({
   ocupado,
   dialogo,
+  avisoReenvio = null,
   alNumero,
   alGoogle,
   alCerrarDialogo,
   alContinuarCoincidencia,
+  alReenviarPendiente,
+  alEntrarConTelefono,
 }: {
   ocupado: boolean
   dialogo: DialogoAcceso | null
+  avisoReenvio?: string | null
   alNumero: () => void
   alGoogle: () => void
   alCerrarDialogo: () => void
   alContinuarCoincidencia: () => void
+  alReenviarPendiente?: () => void
+  alEntrarConTelefono?: () => void
 }) {
   return (
     <Marco bienvenida arriba={false}>
@@ -204,7 +286,15 @@ export function PantallaBienvenida({
         <AvisoLegal />
       </div>
       {dialogo ? (
-        <DialogoSobreAcceso dialogo={dialogo} alCerrar={alCerrarDialogo} alContinuar={alContinuarCoincidencia} />
+        <DialogoSobreAcceso
+          dialogo={dialogo}
+          ocupado={ocupado}
+          avisoReenvio={avisoReenvio}
+          alCerrar={alCerrarDialogo}
+          alContinuar={alContinuarCoincidencia}
+          alReenviar={alReenviarPendiente}
+          alTelefono={alEntrarConTelefono}
+        />
       ) : null}
     </Marco>
   )
@@ -381,19 +471,29 @@ export function PantallaCorreo({
   error,
   ocupado,
   dialogo,
+  pedirSalida,
+  textoCierre,
   alCambiar,
   alGuardar,
   alCerrarDialogo,
   alContinuarCoincidencia,
+  alCerrarSesion,
+  alCancelarSalida,
+  alConfirmarSalida,
 }: {
   valor: string
   error: string | null
   ocupado: boolean
   dialogo: DialogoAcceso | null
+  pedirSalida: boolean
+  textoCierre: string
   alCambiar: (valor: string) => void
   alGuardar: () => void
   alCerrarDialogo: () => void
   alContinuarCoincidencia: () => void
+  alCerrarSesion: () => void
+  alCancelarSalida: () => void
+  alConfirmarSalida: () => void
 }) {
   return (
     <Marco bienvenida arriba={false}>
@@ -404,6 +504,9 @@ export function PantallaCorreo({
           alGuardar()
         }}
       >
+        <button className="boton-fantasma acceso-salir" type="button" onClick={alCerrarSesion}>
+          Cerrar sesión
+        </button>
         <h2>{TEXTO_CORREO_TITULO}</h2>
         <p className="acceso-subtitulo">{TEXTO_CORREO_APOYO}</p>
         <label className="acceso-campo">
@@ -430,6 +533,14 @@ export function PantallaCorreo({
       {dialogo ? (
         <DialogoSobreAcceso dialogo={dialogo} alCerrar={alCerrarDialogo} alContinuar={alContinuarCoincidencia} />
       ) : null}
+      {pedirSalida ? (
+        <DialogoCierreSesion
+          texto={textoCierre}
+          ocupado={ocupado}
+          alCancelar={alCancelarSalida}
+          alConfirmar={alConfirmarSalida}
+        />
+      ) : null}
     </Marco>
   )
 }
@@ -438,22 +549,35 @@ export function PantallaConfirmaCorreo({
   valor,
   ocupado,
   dialogo,
+  pedirSalida,
+  textoCierre,
   alConfirmar,
   alCambiar,
   alCerrarDialogo,
   alContinuarCoincidencia,
+  alCerrarSesion,
+  alCancelarSalida,
+  alConfirmarSalida,
 }: {
   valor: string
   ocupado: boolean
   dialogo: DialogoAcceso | null
+  pedirSalida: boolean
+  textoCierre: string
   alConfirmar: () => void
   alCambiar: () => void
   alCerrarDialogo: () => void
   alContinuarCoincidencia: () => void
+  alCerrarSesion: () => void
+  alCancelarSalida: () => void
+  alConfirmarSalida: () => void
 }) {
   return (
     <Marco bienvenida arriba={false}>
       <div className="acceso-columna">
+        <button className="boton-fantasma acceso-salir" type="button" onClick={alCerrarSesion}>
+          Cerrar sesión
+        </button>
         <h2>{TEXTO_CONFIRMA_TITULO}</h2>
         <p className="acceso-subtitulo">{TEXTO_CORREO_APOYO}</p>
         <p className="acceso-correo">{valor}</p>
@@ -466,7 +590,20 @@ export function PantallaConfirmaCorreo({
         <AvisoLegal />
       </div>
       {dialogo ? (
-        <DialogoSobreAcceso dialogo={dialogo} alCerrar={alCerrarDialogo} alContinuar={alContinuarCoincidencia} />
+        <DialogoSobreAcceso
+          dialogo={dialogo}
+          alCerrar={alCerrarDialogo}
+          alContinuar={alContinuarCoincidencia}
+          alCambiarCorreo={alCambiar}
+        />
+      ) : null}
+      {pedirSalida ? (
+        <DialogoCierreSesion
+          texto={textoCierre}
+          ocupado={ocupado}
+          alCancelar={alCancelarSalida}
+          alConfirmar={alConfirmarSalida}
+        />
       ) : null}
     </Marco>
   )
@@ -585,20 +722,12 @@ export function PantallaAjustes({
         </section>
       </div>
       {confirmarCierre ? (
-        <div className="ajustes-velo" role="presentation">
-          <div className="dialogo-cierre" role="dialog" aria-modal="true" aria-labelledby="titulo-cierre">
-            <h2 id="titulo-cierre">{TEXTO_CIERRE_TITULO}</h2>
-            <p>{textoCierre || textoDeCierre(metodo)}</p>
-            <div className="dialogo-acciones">
-              <button className="boton-cancelar" type="button" onClick={alCancelarCierre}>
-                Cancelar
-              </button>
-              <button className="boton-confirmar-cierre" type="button" onClick={alConfirmarCierre} disabled={ocupado}>
-                Cerrar sesión
-              </button>
-            </div>
-          </div>
-        </div>
+        <DialogoCierreSesion
+          texto={textoCierre || textoDeCierre(metodo)}
+          ocupado={ocupado}
+          alCancelar={alCancelarCierre}
+          alConfirmar={alConfirmarCierre}
+        />
       ) : null}
     </main>
   )

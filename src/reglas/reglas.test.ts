@@ -108,6 +108,7 @@ describe("reglas de Firestore y Storage", () => {
 
   it("no deja al cliente escribir cobros, pagos ni el estado de Pey", async () => {
     const ana = entorno.authenticatedContext("ana").firestore()
+    const nadie = entorno.unauthenticatedContext().firestore()
     const pedido = ana.collection("negocios").doc("ana").collection("pedidos").doc("p1")
     await assertSucceeds(pedido.collection("cobros").doc("c1").get())
     await assertFails(pedido.collection("cobros").doc("c2").set({ estado: "pagado" }))
@@ -116,6 +117,9 @@ describe("reglas de Firestore y Storage", () => {
     await assertFails(ana.collection("cobrosQr").doc("qr_1").get())
     await assertFails(ana.collection("pagosSinAsignar").doc("y").set({ monto: 2 }))
     await assertFails(ana.collection("pagosSinAsignar").doc("x").get())
+    await assertFails(ana.collection("correosPendientes").doc("hash").get())
+    await assertFails(ana.collection("correosPendientes").doc("hash").set({ uid: "ana", correo: "ana@comercio.mx" }))
+    await assertFails(nadie.collection("correosPendientes").doc("hash").get())
     await assertFails(ana.collection("clabes").doc("012180000000000000").get())
     await assertFails(
       ana.collection("negocios").doc("ana").collection("cuenta").doc("pey").update({ "actual.estado": "ACTIVE" }),

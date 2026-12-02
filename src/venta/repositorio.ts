@@ -2,10 +2,14 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
+  onSnapshot,
+  query,
   runTransaction,
   Timestamp,
   updateDoc,
+  where,
   writeBatch,
   type Firestore,
 } from "firebase/firestore"
@@ -313,61 +317,100 @@ function leerMontos(valor: unknown): number[] | undefined {
   return montos
 }
 
+export function cobroDesdeDatos(id: string, datos: Record<string, unknown>, pagos: PagoLeido[] = []): CobroLeido {
+  return {
+    id,
+    creadoEn: millis(datos.creadoEn),
+    venceEn: millis(datos.venceEn),
+    estado: estadoCobro(datos.estado),
+    pagos,
+    qrString: typeof datos.qrString === "string" ? datos.qrString : null,
+    codiQrId: typeof datos.codiQrId === "string" ? datos.codiQrId : null,
+    parte: typeof datos.parte === "number" ? datos.parte : null,
+  }
+}
+
+export function pedidoDesdeDatos(id: string, datos: Record<string, unknown>, cobros: CobroLeido[]): PedidoLeido {
+  const items = Array.isArray(datos.items)
+    ? datos.items.map((linea: Record<string, unknown>) => ({
+        productoId: typeof linea.productoId === "string" ? linea.productoId : null,
+        nombre: texto(linea.nombre),
+        precioCentavos: entero(linea.precioCentavos),
+        cantidad: Math.max(1, entero(linea.cantidad)),
+      }))
+    : []
+  const efectivo = datos.efectivo
+  const efectivoLeido =
+    efectivo && typeof efectivo === "object"
+      ? { recibido: entero((efectivo as { recibido?: unknown }).recibido), cambio: entero((efectivo as { cambio?: unknown }).cambio) }
+      : null
+  return {
+    id,
+    numero: entero(datos.numero),
+    tipo: datos.tipo === "libre" ? "libre" : "venta",
+    concepto: typeof datos.concepto === "string" ? datos.concepto : null,
+    items,
+    montos: leerMontos(datos.montos),
+    confirmaciones: leerConfirmaciones(datos.confirmaciones),
+    total: entero(datos.total),
+    estado: estadoPedido(datos.estado),
+    creadoEn: millis(datos.creadoEn),
+    pagadoEn: datos.pagadoEn ? millis(datos.pagadoEn) : null,
+    canceladoEn: datos.canceladoEn ? millis(datos.canceladoEn) : null,
+    metodo: metodo(datos.metodo),
+    efectivo: efectivoLeido,
+    cobroActivoId: typeof datos.cobroActivoId === "string" ? datos.cobroActivoId : null,
+    cobros,
+  }
+}
+
 export async function leerPedidos(db: Firestore, uid: string): Promise<PedidoLeido[]> {
   const snap = await getDocs(collection(negocio(db, uid), "pedidos"))
   const pedidos = await Promise.all(
     snap.docs.map(async (item) => {
-      const datos = item.data()
       const cobrosSnap = await getDocs(collection(item.ref, "cobros"))
-      const cobros: CobroLeido[] = await Promise.all(
+      const cobros = await Promise.all(
         cobrosSnap.docs.map(async (cobro) => {
           const pagosSnap = await getDocs(collection(cobro.ref, "pagos"))
-          const pagos: PagoLeido[] = pagosSnap.docs.map((pago) => leerPago(pago.id, pago.data()))
-          const cuerpo = cobro.data()
-          return {
-            id: cobro.id,
-            creadoEn: millis(cuerpo.creadoEn),
-            venceEn: millis(cuerpo.venceEn),
-            estado: estadoCobro(cuerpo.estado),
-            pagos,
-            qrString: typeof cuerpo.qrString === "string" ? cuerpo.qrString : null,
-            codiQrId: typeof cuerpo.codiQrId === "string" ? cuerpo.codiQrId : null,
-            parte: typeof cuerpo.parte === "number" ? cuerpo.parte : null,
-          }
+          const pagos = pagosSnap.docs.map((pago) => leerPago(pago.id, pago.data()))
+          return cobroDesdeDatos(cobro.id, cobro.data(), pagos)
         }),
       )
-      const items = Array.isArray(datos.items)
-        ? datos.items.map((linea: Record<string, unknown>) => ({
-            productoId: typeof linea.productoId === "string" ? linea.productoId : null,
-            nombre: texto(linea.nombre),
-            precioCentavos: entero(linea.precioCentavos),
-            cantidad: Math.max(1, entero(linea.cantidad)),
-          }))
-        : []
-      const efectivo = datos.efectivo
-      const efectivoLeido =
-        efectivo && typeof efectivo === "object"
-          ? { recibido: entero((efectivo as { recibido?: unknown }).recibido), cambio: entero((efectivo as { cambio?: unknown }).cambio) }
-          : null
-      return {
-        id: item.id,
-        numero: entero(datos.numero),
-        tipo: datos.tipo === "libre" ? "libre" : "venta",
-        concepto: typeof datos.concepto === "string" ? datos.concepto : null,
-        items,
-        montos: leerMontos(datos.montos),
-        confirmaciones: leerConfirmaciones(datos.confirmaciones),
-        total: entero(datos.total),
-        estado: estadoPedido(datos.estado),
-        creadoEn: millis(datos.creadoEn),
-        pagadoEn: datos.pagadoEn ? millis(datos.pagadoEn) : null,
-        canceladoEn: datos.canceladoEn ? millis(datos.canceladoEn) : null,
-        metodo: metodo(datos.metodo),
-        efectivo: efectivoLeido,
-        cobroActivoId: typeof datos.cobroActivoId === "string" ? datos.cobroActivoId : null,
-        cobros,
-      } satisfies PedidoLeido
+      return pedidoDesdeDatos(item.id, item.data(), cobros)
     }),
   )
   return pedidos.sort((a, b) => b.numero - a.numero)
+}
+
+/**
+ * Pendientes en vivo. Solo los pedidos con estado Pendiente, y como mucho
+ * el cobro activo de cada uno: no baja todos los cobros ni sus pagos.
+ */
+export function escucharPendientes(
+  db: Firestore,
+  uid: string,
+  alCambiar: (pedidos: PedidoLeido[]) => void,
+): () => void {
+  const consulta = query(collection(negocio(db, uid), "pedidos"), where("estado", "==", "Pendiente"))
+  let ticket = 0
+  return onSnapshot(consulta, (snap) => {
+    const mio = ++ticket
+    void Promise.all(
+      snap.docs.map(async (item) => {
+        const datos = item.data()
+        const cobroId = typeof datos.cobroActivoId === "string" && datos.cobroActivoId ? datos.cobroActivoId : null
+        if (!cobroId) return pedidoDesdeDatos(item.id, datos, [])
+        try {
+          const cobro = await getDoc(doc(item.ref, "cobros", cobroId))
+          const cobros = cobro.exists() ? [cobroDesdeDatos(cobro.id, cobro.data())] : []
+          return pedidoDesdeDatos(item.id, datos, cobros)
+        } catch {
+          return pedidoDesdeDatos(item.id, datos, [])
+        }
+      }),
+    ).then((lista) => {
+      if (mio !== ticket) return
+      alCambiar(lista.sort((a, b) => b.numero - a.numero))
+    })
+  })
 }
