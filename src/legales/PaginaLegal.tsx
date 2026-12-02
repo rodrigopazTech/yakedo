@@ -4,6 +4,16 @@ import iconoRegresar from "../acceso/activos/icono-regresar.svg"
 const FECHA = "2 de diciembre de 2026"
 const RESPONSABLE = "Rodrigo Cristóbal Paz Jiménez"
 const CORREO = "contactorodrigopaz@gmail.com"
+const TELEFONO = "56 4306 9168"
+const TELEFONO_TEL = "tel:+525643069168"
+
+function EnlaceCorreo() {
+  return <a href={`mailto:${CORREO}`}>{CORREO}</a>
+}
+
+function EnlaceTelefono() {
+  return <a href={TELEFONO_TEL}>{TELEFONO}</a>
+}
 
 function regresar() {
   try {
@@ -50,7 +60,9 @@ function Contacto() {
       <p>
         Responsable: {RESPONSABLE}.
         <br />
-        Correo: <a href={`mailto:${CORREO}`}>{CORREO}</a>.
+        Correo: <EnlaceCorreo />.
+        <br />
+        Teléfono: <EnlaceTelefono />.
       </p>
     </section>
   )
@@ -128,8 +140,8 @@ export function PaginaPrivacidad() {
         <h2>Responsable</h2>
         <p>
           {RESPONSABLE} es el responsable del tratamiento de los datos personales que recaba
-          Yakedo. Para dudas o para ejercer tus derechos, escribe a{" "}
-          <a href={`mailto:${CORREO}`}>{CORREO}</a>.
+          Yakedo. Para dudas o para ejercer tus derechos, escribe a <EnlaceCorreo /> o llama al{" "}
+          <EnlaceTelefono />.
         </p>
       </section>
 
@@ -179,8 +191,8 @@ export function PaginaPrivacidad() {
         <h2>Derechos ARCO</h2>
         <p>
           Puedes pedir acceso, rectificación, cancelación u oposición, y revocar tu consentimiento,
-          en el correo del responsable. Escribe tu nombre y el derecho que quieres ejercer. Si la
-          respuesta no te basta, puedes acudir al INAI.
+          en el correo o al teléfono del responsable. Escribe tu nombre y el derecho que quieres
+          ejercer. Si la respuesta no te basta, puedes acudir al INAI.
         </p>
       </section>
 

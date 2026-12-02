@@ -28,6 +28,9 @@ describe("textos legales", () => {
   it("nombra al responsable, el correo y la fecha, sin aval ni promesa de disponibilidad", () => {
     expect(pagina).toContain("Rodrigo Cristóbal Paz Jiménez")
     expect(pagina).toContain("contactorodrigopaz@gmail.com")
+    expect(pagina).toContain("56 4306 9168")
+    expect(pagina).toContain("tel:+525643069168")
+    expect(pagina.match(/<EnlaceTelefono \/>/g)).toHaveLength(2)
     expect(pagina).toContain("2 de diciembre de 2026")
     expect(pagina).toContain("no custodia fondos")
     expect(pagina).toContain("etapa de hackatón")
