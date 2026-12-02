@@ -495,7 +495,7 @@ export function PantallaAjustes({
       <header className="ajustes-encabezado">
         <button className="ajustes-catalogo" type="button" onClick={alCatalogo}>
           <img src={iconoRegresar} alt="" width={24} height={24} />
-          Catálogo
+          Regresar
         </button>
         <div>
           <h1>Ajustes</h1>

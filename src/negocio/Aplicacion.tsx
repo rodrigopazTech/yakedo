@@ -79,6 +79,7 @@ export function Aplicacion({
   const [toast, setToast] = useState<string | null>(null)
   const [falloVisto, setFalloVisto] = useState<string | null>(null)
   const [pedirEdicion, setPedirEdicion] = useState(false)
+  const ventaMontada = useRef(false)
   const llegada = useRef(false)
   const previa = useRef<CuentaDocumento | null>(null)
   const actualId = cuenta?.actual?.bankAccountId
@@ -214,6 +215,7 @@ export function Aplicacion({
   const nuevaValida = revisionCambio.tipo === "valida" ? revisionCambio.clabe : null
   const fallo = cuenta?.nueva?.estado === "ERROR" && falloVisto !== cuenta.nueva.bankAccountId ? cuenta : null
   const pedirSeguir = tramiteAbierto(cuenta) && cuenta?.seguirConActual === null && cuenta.nueva ? cuenta.nueva : null
+  if (vista === "venta") ventaMontada.current = true
 
   return (
     <>
@@ -252,20 +254,22 @@ export function Aplicacion({
           }}
         />
       ) : null}
-      {vista === "venta" && negocio && firebase ? (
-        <Nucleo
-          uid={usuario.uid}
-          nombre={negocio.nombre}
-          db={firebase.db}
-          storage={firebase.storage}
-          functions={firebase.functions}
-          motivo={motivo}
-          avisoRevision={avisoCatalogo !== null}
-          pedirEdicion={pedirEdicion}
-          alEdicionAbierta={() => setPedirEdicion(false)}
-          alAjustes={() => setVista("ajustes")}
-          alEstado={() => setVista("estado")}
-        />
+      {(vista === "venta" || (ventaMontada.current && (vista === "ajustes" || vista === "cambiar" || vista === "nombre" || vista === "estado"))) && negocio && firebase ? (
+        <div className="n-venta-viva" hidden={vista !== "venta"}>
+          <Nucleo
+            uid={usuario.uid}
+            nombre={negocio.nombre}
+            db={firebase.db}
+            storage={firebase.storage}
+            functions={firebase.functions}
+            motivo={motivo}
+            avisoRevision={avisoCatalogo !== null}
+            pedirEdicion={pedirEdicion}
+            alEdicionAbierta={() => setPedirEdicion(false)}
+            alAjustes={() => setVista("ajustes")}
+            alEstado={() => setVista("estado")}
+          />
+        </div>
       ) : null}
       {vista === "cambiar" && negocio && cuenta?.actual ? (
         <PantallaCambiar
@@ -315,10 +319,7 @@ export function Aplicacion({
           alCancelarCierre={alCancelarCierre}
           alConfirmarCierre={alConfirmarCierre}
           alVincular={alVincular}
-          alCatalogo={() => {
-            setPedirEdicion(true)
-            setVista("venta")
-          }}
+          alCatalogo={() => setVista("venta")}
           alEditarCatalogo={() => {
             setPedirEdicion(true)
             setVista("venta")

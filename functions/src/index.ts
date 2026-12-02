@@ -12,7 +12,7 @@ import {
   registrarNegocio as registrar,
   type EntradaAlta,
 } from "../../src/negocio/dominio/operaciones.ts"
-import { crearCobroQr as crearQr, vencerReloj } from "../../src/cobro/operaciones.ts"
+import { crearCobroQr as crearQr, unificarCobro as unificar, vencerReloj } from "../../src/cobro/operaciones.ts"
 import { crearClientePey } from "../../src/negocio/dominio/pey.ts"
 import { verificarFirma } from "../../src/negocio/dominio/firma.ts"
 import type { TipoPersona } from "../../src/negocio/dominio/alta.ts"
@@ -113,6 +113,17 @@ export const crearCobroQr = onCall({ secrets: [peyApiKey] }, async (request) => 
     const pedidoId = texto(datos.pedidoId)
     if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
     return await crearQr(uidDe(request), pedidoId, almacenFirestore(), cliente(), () => Date.now(), datos.parte)
+  } catch (error) {
+    throw traducir(error)
+  }
+})
+
+export const unificarCobro = onCall(async (request) => {
+  try {
+    const datos = request.data && typeof request.data === "object" ? (request.data as Record<string, unknown>) : {}
+    const pedidoId = texto(datos.pedidoId)
+    if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
+    return await unificar(uidDe(request), pedidoId, almacenFirestore(), () => Date.now())
   } catch (error) {
     throw traducir(error)
   }

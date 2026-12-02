@@ -3,8 +3,12 @@ import type { CuentaDividida } from "./division.ts"
 export interface CobroResumen {
   id: string
   venceEn: number
+  creadoEn: number
   estado: string
   codiQrId: string | null
+  qrString: string | null
+  parte: number | null
+  monto: number
 }
 
 export interface PedidoParaCobro extends CuentaDividida {

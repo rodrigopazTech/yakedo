@@ -25,6 +25,50 @@ service cloud.firestore {
       );
     }
 
+    function parteOk(lista, i) {
+      return i >= lista.size() || (lista[i] is int && lista[i] > 0);
+    }
+
+    function montoEn(lista, i) {
+      return i < lista.size() ? lista[i] : 0;
+    }
+
+    function sumaMontos(lista) {
+      return montoEn(lista, 0) + montoEn(lista, 1) + montoEn(lista, 2) + montoEn(lista, 3) + montoEn(lista, 4)
+        + montoEn(lista, 5) + montoEn(lista, 6) + montoEn(lista, 7) + montoEn(lista, 8) + montoEn(lista, 9)
+        + montoEn(lista, 10) + montoEn(lista, 11) + montoEn(lista, 12) + montoEn(lista, 13) + montoEn(lista, 14)
+        + montoEn(lista, 15) + montoEn(lista, 16) + montoEn(lista, 17) + montoEn(lista, 18) + montoEn(lista, 19);
+    }
+
+    function libreDentroDelTope(data) {
+      return !('tipo' in data) || data.tipo != 'libre' || (data.total is int && data.total > 0 && data.total <= 100000);
+    }
+
+    function planValido(data) {
+      return !('montos' in data) || (
+        data.montos is list
+        && data.montos.size() >= 2
+        && data.montos.size() <= 20
+        && data.total is int
+        && parteOk(data.montos, 0) && parteOk(data.montos, 1) && parteOk(data.montos, 2) && parteOk(data.montos, 3)
+        && parteOk(data.montos, 4) && parteOk(data.montos, 5) && parteOk(data.montos, 6) && parteOk(data.montos, 7)
+        && parteOk(data.montos, 8) && parteOk(data.montos, 9) && parteOk(data.montos, 10) && parteOk(data.montos, 11)
+        && parteOk(data.montos, 12) && parteOk(data.montos, 13) && parteOk(data.montos, 14) && parteOk(data.montos, 15)
+        && parteOk(data.montos, 16) && parteOk(data.montos, 17) && parteOk(data.montos, 18) && parteOk(data.montos, 19)
+        && sumaMontos(data.montos) == data.total
+      );
+    }
+
+    function sinPagosParciales() {
+      return !('confirmaciones' in resource.data)
+        || (resource.data.confirmaciones is list && resource.data.confirmaciones.size() == 0);
+    }
+
+    function camposProtegidos() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['montos', 'confirmaciones', 'items', 'total', 'numero', 'tipo', 'concepto']);
+    }
+
     match /config/{documento} {
       allow read: if sesion();
       allow write: if false;
@@ -121,15 +165,25 @@ service cloud.firestore {
           && request.resource.data.estado == 'Pendiente'
           && sinCobro(request.resource.data)
           && !('confirmaciones' in request.resource.data)
-          && (!('metodo' in request.resource.data) || request.resource.data.metodo == null);
+          && (!('metodo' in request.resource.data) || request.resource.data.metodo == null)
+          && planValido(request.resource.data)
+          && libreDentroDelTope(request.resource.data);
         allow update: if dueno(uid)
-          && !('montos' in resource.data)
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['montos', 'confirmaciones'])
           && cobroIgual()
+          && camposProtegidos()
+          && (
+            !('montos' in resource.data)
+            || (
+              request.resource.data.estado == 'Cancelado'
+              && resource.data.estado == 'Pendiente'
+              && sinPagosParciales()
+            )
+          )
           && (
             request.resource.data.estado != 'Pagado'
             || (
-              request.resource.data.metodo == 'efectivo'
+              !('montos' in resource.data)
+              && request.resource.data.metodo == 'efectivo'
               && resource.data.estado != 'Pagado'
               && resource.data.estado != 'Cancelado'
             )

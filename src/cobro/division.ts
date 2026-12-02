@@ -2,11 +2,49 @@ export interface PartePagada {
   monto: number
   datePaid: number
   transactionId: string | null
+  parte?: number
 }
 
 export interface CuentaDividida {
   montos?: number[]
   confirmaciones?: PartePagada[]
+}
+
+/** Tope del plan: las reglas suman las partes una por una y no pueden recorrer una lista. */
+export const MAX_PARTES = 20
+
+export function esCuentaDividida(pedido: { montos?: unknown }): boolean {
+  return Array.isArray(pedido.montos) && pedido.montos.length >= 2 && pedido.montos.length <= MAX_PARTES
+}
+
+export function parteSiguiente(pedido: { confirmaciones?: readonly { monto: number }[] }): number {
+  return pedido.confirmaciones?.length ?? 0
+}
+
+/** Las confirmaciones viejas van en orden. Las nuevas traen el índice de la parte, aunque se pague otra casilla. */
+export function indicesPagados(confirmaciones: readonly PartePagada[] | undefined): Set<number> {
+  const indices = new Set<number>()
+  for (const [indice, pago] of (confirmaciones ?? []).entries()) {
+    indices.add(typeof pago.parte === "number" ? pago.parte : indice)
+  }
+  return indices
+}
+
+export function pantallaAlCobrar(
+  pedido: {
+    montos?: number[]
+    confirmaciones?: readonly { monto: number }[]
+    cobroActivoId: string | null
+    cobros: { id: string; venceEn: number; estado?: string }[]
+  },
+  ahora: number,
+): "partes" | "retomar" | "cobrar" {
+  if (esCuentaDividida(pedido)) return "partes"
+  const activo = pedido.cobroActivoId
+    ? pedido.cobros.find((cobro) => cobro.id === pedido.cobroActivoId)
+    : undefined
+  if (activo && activo.venceEn > ahora && activo.estado !== "pagado") return "retomar"
+  return "cobrar"
 }
 
 export function repartoIgual(total: number, cantidad: number): number[] {

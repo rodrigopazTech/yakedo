@@ -1,4 +1,6 @@
-import { getFirestore, Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore"
+import { FieldValue, getFirestore, Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore"
+import { indicesPagados } from "../../src/cobro/division.ts"
+import type { PartePagada } from "../../src/cobro/division.ts"
 import { aplicarPago, type Registro, type TxCobro } from "../../src/cobro/resolucion.ts"
 import type { CobroGuardado, CobroNuevo, PedidoParaCobro } from "../../src/cobro/modelo.ts"
 import type { PagoQr } from "../../src/cobro/pey-qr.ts"
@@ -188,8 +190,12 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
         cobros: cobros.docs.map((item) => ({
           id: item.id,
           venceEn: millis(item.get("venceEn")),
+          creadoEn: millis(item.get("creadoEn")),
           estado: typeof item.get("estado") === "string" ? item.get("estado") : "activo",
           codiQrId: typeof item.get("codiQrId") === "string" ? item.get("codiQrId") : null,
+          qrString: typeof item.get("qrString") === "string" ? item.get("qrString") : null,
+          parte: typeof item.get("parte") === "number" ? item.get("parte") : null,
+          monto: typeof item.get("monto") === "number" ? item.get("monto") : 0,
         })),
       }
       return leido
@@ -206,8 +212,9 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
       await db.runTransaction(async (tx) => {
         const pedido = await tx.get(pedidoRef)
         if (!pedido.exists) throw new Error("Pedido inexistente")
+        const confirmaciones = pedido.get("confirmaciones") as PartePagada[] | undefined
         if (datos.parte !== undefined && (pedido.get("estado") !== "Pendiente" || pedido.get("cobroActivoId") !== datos.activoAnterior ||
-            (pedido.get("confirmaciones")?.length ?? 0) !== datos.parte)) {
+            indicesPagados(confirmaciones).has(datos.parte))) {
           throw new Error("La cuenta cambió. Retoma el cobro vigente.")
         }
         tx.set(cobroRef, {
@@ -249,6 +256,32 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
         numero: pedido.numero,
       }
       return cobro
+    },
+    async enfocarCobro(uid, pedidoId, cobroId) {
+      const pedidoRef = db.doc(`negocios/${uid}/pedidos/${pedidoId}`)
+      await db.runTransaction(async (tx) => {
+        const pedido = await tx.get(pedidoRef)
+        const cobro = await tx.get(pedidoRef.collection("cobros").doc(cobroId))
+        if (!pedido.exists || pedido.get("estado") !== "Pendiente" || !cobro.exists) return
+        tx.update(pedidoRef, { cobroActivoId: cobroId })
+      })
+    },
+    async fijarPlan(uid, pedidoId, montos, parteEsperada, ahora) {
+      const pedidoRef = db.doc(`negocios/${uid}/pedidos/${pedidoId}`)
+      await db.runTransaction(async (tx) => {
+        const pedido = await tx.get(pedidoRef)
+        if (!pedido.exists || pedido.get("estado") !== "Pendiente") throw new Error("Pedido cerrado")
+        const confirmaciones = pedido.get("confirmaciones")
+        const parte = Array.isArray(confirmaciones) ? confirmaciones.length : 0
+        if (parte !== parteEsperada) throw new Error("La cuenta cambió")
+        const cobros = await tx.get(pedidoRef.collection("cobros"))
+        const hayVigente = cobros.docs.some((cobro) => {
+          const estado = cobro.get("estado")
+          return estado !== "pagado" && estado !== "vencido" && millis(cobro.get("venceEn")) > ahora
+        })
+        if (hayVigente) throw new Error("Hay un cobro activo")
+        tx.update(pedidoRef, montos ? { montos } : { montos: FieldValue.delete() })
+      })
     },
     async marcarCobroVencido(uid, pedidoId, cobroId) {
       const ref = db.doc(`negocios/${uid}/pedidos/${pedidoId}/cobros/${cobroId}`)

@@ -5,7 +5,8 @@ import { MemoriaNegocio } from "../negocio/dominio/memoria.ts"
 import { recibirEvento } from "../negocio/dominio/operaciones.ts"
 import { crearClientePey, PEY_BASE } from "../negocio/dominio/pey.ts"
 import { LISTA_INICIAL, fechaLista, lineaBancos, listaDe, textoNoSirven } from "./bancos.ts"
-import { crearCobroQr, vencerReloj } from "./operaciones.ts"
+import { pantallaAlCobrar, parteSiguiente } from "./division.ts"
+import { crearCobroQr, unificarCobro, vencerReloj } from "./operaciones.ts"
 import { cuerpoCrearQr, leerPagoQr, leerQrCreado, leerQrConsultado, type PagoQr } from "./pey-qr.ts"
 import { debeEscuchar, desfaseReloj, restanteCobro, VIGENCIA_MS } from "./reloj.ts"
 import {
@@ -129,6 +130,71 @@ describe("crear el QR", () => {
     await expect(crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA)).rejects.toThrow(/reintentar o cobrar en efectivo/)
     expect(repo.doc("negocios/ana/pedidos/p1")?.estado).toBe("Pendiente")
     expect(repo.doc("negocios/ana/pedidos/p1")?.cobroActivoId).toBeNull()
+  })
+
+  it("cobra cualquier parte pendiente, reutiliza su QR y el pago marca esa casilla", async () => {
+    const repo = new MemoriaNegocio()
+    repo.sembrarPedido("ana", "p1", {
+      numero: 9,
+      estado: "Pendiente",
+      total: 30,
+      montos: [10, 10, 10],
+      confirmaciones: [{ monto: 10, datePaid: AHORA, transactionId: "tx", parte: 0 }],
+      cobroActivoId: null,
+    })
+    await cuentaActiva(repo)
+    const leido = await repo.leerPedidoCobro("ana", "p1")
+    expect(leido && pantallaAlCobrar(leido, AHORA)).toBe("partes")
+    expect(leido && parteSiguiente(leido)).toBe(1)
+    const peyParte = peyQr({ cuerpo: { id: "qr_parte", qrString: "qr-parte" } })
+    const primero = await crearCobroQr("ana", "p1", repo, peyParte.cliente, () => AHORA, 2)
+    expect((peyParte.llamadas[0]?.body as { amount: number }).amount).toBe(0.1)
+    const otra = await crearCobroQr("ana", "p1", repo, peyParte.cliente, () => AHORA, 2)
+    expect(otra.qrString).toBe(primero.qrString)
+    expect(peyParte.llamadas).toHaveLength(1)
+    await expect(unificarCobro("ana", "p1", repo, () => AHORA)).rejects.toThrow(/cobro activo/)
+    expect(await repo.resolverPagoQr("wh_parte", pago({
+      codiQrId: primero.codiQrId,
+      amountCentavos: 10,
+      transactionId: "tx_parte",
+      metadata: { negocioId: "ana", pedidoId: "p1", cobroId: primero.cobroId },
+    }), AHORA)).toBe("normal")
+    const confirmaciones = repo.doc("negocios/ana/pedidos/p1")?.confirmaciones as { parte?: number }[]
+    expect(confirmaciones.map((item) => item.parte)).toEqual([0, 2])
+    expect(repo.doc("negocios/ana/pedidos/p1")?.estado).toBe("Pendiente")
+  })
+
+  it("reúne el saldo en un pago por lo que falta y no por el total", async () => {
+    const repo = new MemoriaNegocio()
+    repo.sembrarPedido("ana", "p1", {
+      numero: 9,
+      estado: "Pendiente",
+      total: 30,
+      montos: [10, 10, 10],
+      confirmaciones: [{ monto: 10, datePaid: AHORA, transactionId: "tx" }],
+      cobroActivoId: null,
+    })
+    repo.sembrarPedido("ana", "p0", {
+      numero: 7,
+      estado: "Pendiente",
+      total: 30,
+      montos: [15, 15],
+      cobroActivoId: null,
+    })
+    await cuentaActiva(repo)
+    const plan = await unificarCobro("ana", "p1", repo, () => AHORA)
+    expect(plan).toEqual({ restante: 20, montos: [10, 20], parte: 1 })
+    expect(repo.doc("negocios/ana/pedidos/p1")?.montos).toEqual([10, 20])
+    const pey = peyQr({ cuerpo: { id: "qr_resto", qrString: "qr-resto" } })
+    await crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA, 1)
+    expect((pey.llamadas[0]?.body as { amount: number }).amount).toBe(0.2)
+    await expect(crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA)).rejects.toThrow(/partes/)
+    const entero = await unificarCobro("ana", "p0", repo, () => AHORA)
+    expect(entero).toEqual({ restante: 30, montos: null, parte: 0 })
+    expect(repo.doc("negocios/ana/pedidos/p0")?.montos).toBeUndefined()
+    const peyTotal = peyQr({ cuerpo: { id: "qr_total", qrString: "qr-total" } })
+    await crearCobroQr("ana", "p0", repo, peyTotal.cliente, () => AHORA)
+    expect((peyTotal.llamadas[0]?.body as { amount: number }).amount).toBe(0.3)
   })
 
   it("no cobra con CoDi si la cuenta no está ACTIVE", async () => {

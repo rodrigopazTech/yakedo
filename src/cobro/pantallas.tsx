@@ -10,6 +10,7 @@ import {
   vistaQr,
   vistaVencido,
 } from "./vistas.ts"
+import { GiroQr } from "../venta/iconos.tsx"
 import { etiquetaLibre, formatoNumero, pesos, type PedidoLeido } from "../venta/dominio.ts"
 import iconoRegresar from "../acceso/activos/icono-regresar.svg"
 
@@ -66,14 +67,22 @@ export function PantallaQr({
       <div className="n-qr-cuerpo">
         <section className="n-qr-principal">
           <p className="n-total-cobrar"><span>{vista.totalEtiqueta}</span><strong>{vista.total}</strong></p>
-          <QrCoDi valor={qrString} />
-          <div className="n-reloj" aria-live="polite">
+          {qrString ? (
+            <QrCoDi valor={qrString} />
+          ) : (
+            <div className="n-qr-hueco" role="status">
+              <GiroQr tamano={80} />
+              <strong>Generando QR…</strong>
+              <span>Esto tarda unos segundos.</span>
+            </div>
+          )}
+          <div className={qrString ? "n-reloj" : "n-reloj n-qr-atenuado"} aria-live="polite">
             <strong>{vista.reloj}</strong>
             <span> para pagar · vence {vista.vence}</span>
             <i style={{ width: `${avance}%` }} />
           </div>
         </section>
-        <aside className="n-qr-guia">
+        <aside className={qrString ? "n-qr-guia" : "n-qr-guia n-qr-atenuado"}>
           <p className="n-qr-linea">{vista.linea}</p>
           <button className="n-qr-enlace" type="button" onClick={alBancos}>{vista.bancos}</button>
           <p className="n-qr-indica">{vista.indicacion}</p>

@@ -1,4 +1,4 @@
-import { repartoValido, type PartePagada } from "./division.ts"
+import { indicesPagados, repartoValido, type PartePagada } from "./division.ts"
 import type { PagoQr } from "./pey-qr.ts"
 
 export type ResultadoPago = "repetido" | "sin-asignar" | "normal" | "duplicado" | "no-esperado" | "ya-aplicado"
@@ -122,13 +122,15 @@ export async function aplicarPago(
   const estado = pedido.estado === "Pagado" || pedido.estado === "Cancelado" ? pedido.estado : "Pendiente"
   const confirmadas = (pedido.confirmaciones ?? []) as PartePagada[]
   const parte = cobro.parte
+  const pagadas = indicesPagados(confirmadas)
   if (pedido.montos !== undefined && (!repartoValido(pedido.montos, Number(pedido.total)) ||
-      typeof parte !== "number" || pedido.montos[parte] !== pago.amountCentavos || parte > confirmadas.length ||
+      typeof parte !== "number" || parte < 0 || parte >= pedido.montos.length ||
+      pedido.montos[parte] !== pago.amountCentavos ||
       (pago.codiQrId && cobro.codiQrId !== pago.codiQrId))) {
     dejarSinAsignar(tx, webhookId, pago, ahora)
     return "sin-asignar"
   }
-  const yaCubierta = typeof parte === "number" && parte < confirmadas.length
+  const yaCubierta = typeof parte === "number" && pagadas.has(parte)
   const mismaTransaccion = pago.transactionId && confirmadas.some(p => p.transactionId === pago.transactionId)
   const decision = mismaTransaccion ? "ya-aplicado" : decidir(yaCubierta ? "Pagado" : estado, resumenDe(cobro.pagosResumen), pago)
   tx.escribir(`webhooks/${webhookId}`, { tipo: "codi.qr.payment_received", resultado: decision })
@@ -155,7 +157,12 @@ export async function aplicarPago(
   })
   if (decision === "normal") {
     if (Array.isArray(pedido.montos)) {
-      const confirmaciones = [...confirmadas, { monto: pago.amountCentavos, datePaid, transactionId: pago.transactionId }]
+      const confirmaciones = [...confirmadas, {
+        monto: pago.amountCentavos,
+        datePaid,
+        transactionId: pago.transactionId,
+        ...(typeof parte === "number" ? { parte } : {}),
+      }]
       const completa = confirmaciones.reduce((s, p) => s + p.monto, 0) === pedido.total
       tx.fusionar(rutaPedido, { confirmaciones, cobroActivoId: null,
         ...(completa ? { estado: "Pagado", metodo: "codi", pagadoEn: ahora } : {}) })
