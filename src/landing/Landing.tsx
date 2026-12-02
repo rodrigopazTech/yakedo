@@ -3,6 +3,7 @@ import logoYakedo from "../acceso/activos/logo-yakedo.svg"
 import logoInverso from "../acceso/activos/logo-yakedo-inverso.svg"
 import heroComercio from "./activos/hero-comercio.jpg"
 import negocioBarrio from "./activos/negocio-barrio.jpg"
+import { TEXTO_AVISO_PRIVACIDAD, TEXTO_TERMINOS } from "../acceso/textos.ts"
 import { leerCredencialesDemo, type CredencialesDemo } from "./datos.ts"
 
 const GIROS = ["Cafeterías", "Fondas y cocinas", "Panaderías", "Tiendas de barrio", "Servicios"] as const
@@ -496,6 +497,10 @@ export function Landing({
             </div>
             <div className="lp-footer-enlaces">
               <a href="/">Abrir aplicación</a>
+              <span aria-hidden="true">·</span>
+              <a href="/terminos">{TEXTO_TERMINOS}</a>
+              <span aria-hidden="true">·</span>
+              <a href="/privacidad">{TEXTO_AVISO_PRIVACIDAD}</a>
               <span aria-hidden="true">·</span>
               <a
                 href="https://github.com/rodrigopazTech/yakedo"
