@@ -58,19 +58,19 @@ export function PantallaArranque() {
   )
 }
 
-function Enlace({ children }: { children: string }) {
+function Enlace({ href, children }: { href: string; children: string }) {
   return (
-    <button className="enlace" type="button">
+    <a className="enlace" href={href}>
       {children}
-    </button>
+    </a>
   )
 }
 
 function AvisoLegal() {
   return (
     <p className="acceso-legal">
-      Al entrar aceptas los <Enlace>{TEXTO_TERMINOS}</Enlace> y el{" "}
-      <Enlace>{TEXTO_AVISO_PRIVACIDAD}</Enlace>.
+      Al entrar aceptas los <Enlace href="/terminos">{TEXTO_TERMINOS}</Enlace> y el{" "}
+      <Enlace href="/privacidad">{TEXTO_AVISO_PRIVACIDAD}</Enlace>.
     </p>
   )
 }

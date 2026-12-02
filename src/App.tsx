@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import { Acceso } from "./acceso/Acceso.tsx";
 import { leerCobroActivo } from "./acceso/sesion.ts";
 import { servicioDeAuth } from "./firebase.ts";
+import { PaginaPrivacidad, PaginaTerminos } from "./legales/PaginaLegal.tsx";
+import { esRutaPrivacidad, esRutaTerminos } from "./legales/rutas.ts";
 import { esRutaLanding } from "./landing/datos.ts";
 import { Landing } from "./landing/Landing.tsx";
 
@@ -16,8 +18,15 @@ function AplicacionPos() {
 }
 
 export default function App() {
-  if (esRutaLanding(window.location.pathname)) {
+  const ruta = window.location.pathname;
+  if (esRutaLanding(ruta)) {
     return <Landing />;
+  }
+  if (esRutaTerminos(ruta)) {
+    return <PaginaTerminos />;
+  }
+  if (esRutaPrivacidad(ruta)) {
+    return <PaginaPrivacidad />;
   }
 
   return <AplicacionPos />;
