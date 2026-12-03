@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { doc, onSnapshot, updateDoc } from "firebase/firestore"
 import { httpsCallable } from "firebase/functions"
 import { DialogoCierreSesion, PantallaAjustes } from "../acceso/pantallas.tsx"
 import { TEXTO_REVISION_CORREO } from "../acceso/textos.ts"
@@ -17,6 +18,7 @@ import {
 } from "./dominio/alta.ts"
 import { cuentaVisible, revisarClabe, soloNumeros } from "./dominio/clabe.ts"
 import { motivoCobroApagado, puedeCambiarClabe, tramiteAbierto, type CuentaDocumento, type NegocioGuardado } from "./dominio/cuenta.ts"
+import { vistaCorreoAjustes } from "./dominio/correo-pendiente.ts"
 import { Nucleo } from "../venta/Nucleo.tsx"
 import {
   AvisoCuenta,
@@ -47,6 +49,9 @@ export function Aplicacion({
   alConfirmarCierre,
   alVincular,
   alCorreoPendiente,
+  alAgregarCorreo,
+  alReenviarCorreo,
+  avisoCorreo,
 }: {
   usuario: UsuarioSesion
   metodo: MetodoEntrada
@@ -60,6 +65,9 @@ export function Aplicacion({
   alConfirmarCierre: () => void
   alVincular: () => void
   alCorreoPendiente: (correo: string) => void
+  alAgregarCorreo: () => void
+  alReenviarCorreo: (correo: string) => void
+  avisoCorreo: string | null
 }) {
   const firebase = useMemo(() => datosDeFirebase(), [])
   const servicio = useMemo<ServicioNegocio | null>(
@@ -84,6 +92,7 @@ export function Aplicacion({
   const [falloVisto, setFalloVisto] = useState<string | null>(null)
   const [pedirEdicion, setPedirEdicion] = useState(false)
   const [revisarCorreo, setRevisarCorreo] = useState(false)
+  const [correoPendiente, setCorreoPendiente] = useState<string | null>(null)
   const [falloRevision, setFalloRevision] = useState(false)
   const ventaMontada = useRef(false)
   const llegada = useRef(false)
@@ -147,10 +156,26 @@ export function Aplicacion({
   }, [revisarCorreo, falloRevision, firebase, negocio, usuario.correo, alCorreoPendiente])
 
   useEffect(() => {
+    if (!firebase) return
+    return onSnapshot(doc(firebase.db, "usuarios", usuario.uid), (snap) => {
+      const valor = snap.exists() ? snap.data().correoPendiente : null
+      setCorreoPendiente(typeof valor === "string" && valor.trim() ? valor : null)
+    }, () => setCorreoPendiente(null))
+  }, [firebase, usuario.uid])
+
+  useEffect(() => {
+    if (!firebase || !correoPendiente || !usuario.correo || !usuario.correoVerificado) return
+    if (usuario.correo.toLowerCase() !== correoPendiente.toLowerCase()) return
+    void updateDoc(doc(firebase.db, "usuarios", usuario.uid), { correoPendiente: null }).catch(() => undefined)
+  }, [firebase, correoPendiente, usuario.correo, usuario.correoVerificado, usuario.uid])
+
+  useEffect(() => {
     const pendiente = (actualEstado && actualEstado !== "ACTIVE") || (nuevaEstado && nuevaEstado !== "ACTIVE")
     if (!pendiente || !servicio) return
     void servicio.consultar().catch(() => undefined)
   }, [actualEstado, actualId, nuevaEstado, nuevaId, servicio])
+
+  const vistaCorreo = vistaCorreoAjustes(usuario.correo, usuario.correoVerificado, correoPendiente)
 
   const dialogoSalida = confirmarCierre ? (
     <DialogoCierreSesion
@@ -373,6 +398,11 @@ export function Aplicacion({
           alCancelarCierre={alCancelarCierre}
           alConfirmarCierre={alConfirmarCierre}
           alVincular={alVincular}
+          correoVisible={vistaCorreo.tipo === "vacio" ? null : vistaCorreo.correo}
+          correoPorConfirmar={vistaCorreo.tipo === "pendiente"}
+          avisoCorreo={avisoCorreo}
+          alAgregarCorreo={alAgregarCorreo}
+          alReenviarCorreo={() => alReenviarCorreo(vistaCorreo.tipo === "pendiente" ? vistaCorreo.correo : "")}
           alCatalogo={() => setVista("venta")}
           alEditarCatalogo={() => {
             setPedirEdicion(true)

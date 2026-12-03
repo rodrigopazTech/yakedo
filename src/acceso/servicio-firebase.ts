@@ -8,6 +8,7 @@ import {
   onAuthStateChanged,
   sendEmailVerification,
   signInWithCredential,
+  signInWithCustomToken,
   signInWithPopup,
   signOut,
   verifyBeforeUpdateEmail,
@@ -37,15 +38,51 @@ export interface OpcionesServicio {
   solicitarGoogle?: () => Promise<UserCredential>
   /** Sustituye verifyBeforeUpdateEmail. Las pruebas en memoria lo usan. */
   verificarCorreo?: (usuario: User, correo: string, ajustes: ActionCodeSettings) => Promise<void>
+  /** Sustituye sendEmailVerification cuando el correo ya está en la cuenta. */
+  enviarAviso?: (usuario: User, ajustes: ActionCodeSettings) => Promise<void>
   /** Sustituye deleteUser cuando el correo ya es de otra cuenta. */
   borrarUsuario?: (usuario: User) => Promise<void>
-  /** Anota el correo pendiente en el servidor después de verifyBeforeUpdateEmail. */
-  anotarCorreoPendiente?: (correo: string) => Promise<void>
+  /**
+   * Anota el pendiente y, si la cuenta no tiene correo, lo pone antes de enviar.
+   * Puede devolver un token nuevo: cambiar el correo invalida la sesión actual.
+   */
+  anotarCorreoPendiente?: (correo: string) => Promise<string | null | void>
+  /** Sustituye signInWithCustomToken. Las pruebas lo usan. */
+  entrarConToken?: (token: string) => Promise<void>
   /** Reenvía el enlace cuando ya no hay sesión del teléfono. */
   reenviarCorreoPendiente?: (correo: string) => Promise<void>
 }
 
 const verificadores = new WeakMap<Auth, RecaptchaVerifier>()
+
+const IDIOMA_CORREO = "es-419"
+
+function esCorreoAjeno(error: unknown): boolean {
+  const codigo = codigoDe(error)
+  return (
+    codigo === "auth/email-already-in-use" ||
+    codigo === "functions/already-exists" ||
+    codigo === "already-exists"
+  )
+}
+
+/** Poner el correo deja el token viejo vencido. El token nuevo restablece la sesión. */
+async function sesionTrasAnotar(
+  auth: Auth,
+  usuario: User,
+  correo: string,
+  opciones: OpcionesServicio,
+): Promise<User> {
+  const token = await opciones.anotarCorreoPendiente?.(correo)
+  if (typeof token === "string" && token) {
+    if (opciones.entrarConToken) await opciones.entrarConToken(token)
+    else await signInWithCustomToken(auth, token)
+  }
+  const sesion = auth.currentUser ?? usuario
+  await sesion.reload()
+  if (sesion.getIdToken) await sesion.getIdToken(true)
+  return sesion
+}
 
 function codigoDe(error: unknown): string {
   if (error instanceof FirebaseError) return error.code
@@ -171,19 +208,43 @@ export function crearServicioFirebase(auth: Auth, opciones: OpcionesServicio = {
     },
 
     async guardarCorreo(correo) {
-      const usuario = auth.currentUser
+      let usuario = auth.currentUser
       if (!usuario) throw new Error("No hay sesión para guardar el correo.")
       const verificar = opciones.verificarCorreo ?? verifyBeforeUpdateEmail
+      const enviarAviso = opciones.enviarAviso ?? sendEmailVerification
       const borrar = opciones.borrarUsuario ?? deleteUser
+      const ajustes = { url: URL_CONFIRMAR_CORREO }
+      auth.languageCode = IDIOMA_CORREO
       try {
-        await verificar(usuario, correo, { url: URL_CONFIRMAR_CORREO })
-        if (opciones.anotarCorreoPendiente) await opciones.anotarCorreoPendiente(correo)
+        // Sin correo en la cuenta, verifyBeforeUpdateEmail resuelve y no manda
+        // el enlace. Primero se anota (y la función pone el correo). Ponerlo
+        // invalida el token de la sesión, así que se entra con el token nuevo
+        // antes de recargar y de enviar. Si no queda un correo, no se dice que ya se mandó.
+        if (opciones.anotarCorreoPendiente) {
+          usuario = await sesionTrasAnotar(auth, usuario, correo, opciones)
+        } else if (!usuario.email) {
+          throw Object.assign(new Error("auth/operation-not-allowed"), { code: "auth/operation-not-allowed" })
+        }
+        auth.languageCode = IDIOMA_CORREO
+        if (!usuario.email) {
+          throw Object.assign(new Error("auth/operation-not-allowed"), { code: "auth/operation-not-allowed" })
+        }
+        const yaEsEse = usuario.email.toLowerCase() === correo.toLowerCase()
+        if (yaEsEse) {
+          if (!usuario.emailVerified) await enviarAviso(usuario, ajustes)
+        } else {
+          await verificar(usuario, correo, ajustes)
+        }
         return {
           tipo: "guardado",
-          usuario: { ...mapearUsuario(usuario), correo, correoVerificado: false },
+          usuario: {
+            ...mapearUsuario(usuario),
+            correo,
+            correoVerificado: yaEsEse && usuario.emailVerified,
+          },
         }
       } catch (error) {
-        if (codigoDe(error) === "auth/email-already-in-use") {
+        if (esCorreoAjeno(error)) {
           await borrar(usuario)
           return { tipo: "ya-es-de-google" } satisfies ResultadoCorreo
         }
@@ -196,10 +257,29 @@ export function crearServicioFirebase(auth: Auth, opciones: OpcionesServicio = {
       await opciones.reenviarCorreoPendiente(correo)
     },
 
-    async reenviarAvisoCorreo() {
+    async reenviarAvisoCorreo(correo) {
       const usuario = auth.currentUser
       if (!usuario) throw new Error("No hay sesión para enviar el aviso.")
-      await sendEmailVerification(usuario)
+      const enviarAviso = opciones.enviarAviso ?? sendEmailVerification
+      const verificar = opciones.verificarCorreo ?? verifyBeforeUpdateEmail
+      const ajustes = { url: URL_CONFIRMAR_CORREO }
+      const destino = correo?.trim().toLowerCase() || null
+      auth.languageCode = IDIOMA_CORREO
+      let sesion = usuario
+      if (destino && opciones.anotarCorreoPendiente && usuario.email?.toLowerCase() !== destino) {
+        sesion = await sesionTrasAnotar(auth, usuario, destino, opciones)
+      } else {
+        await usuario.reload()
+      }
+      auth.languageCode = IDIOMA_CORREO
+      if (!sesion.email) {
+        throw Object.assign(new Error("auth/operation-not-allowed"), { code: "auth/operation-not-allowed" })
+      }
+      if (destino && sesion.email.toLowerCase() !== destino) {
+        await verificar(sesion, destino, ajustes)
+        return
+      }
+      if (!sesion.emailVerified) await enviarAviso(sesion, ajustes)
     },
 
     async recargarUsuario() {
@@ -227,7 +307,16 @@ export function crearServicioFirebase(auth: Auth, opciones: OpcionesServicio = {
 
     observar(oyente) {
       return onAuthStateChanged(auth, (usuario) => {
-        oyente(usuario ? mapearUsuario(usuario) : null)
+        if (!usuario) {
+          oyente(null)
+          return
+        }
+        // El enlace deja el correo en el servidor. La caché del navegador
+        // sigue sin él hasta recargar.
+        void usuario.reload().then(
+          () => oyente(mapearUsuario(usuario)),
+          () => oyente(mapearUsuario(usuario)),
+        )
       })
     },
   }

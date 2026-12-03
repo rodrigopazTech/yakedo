@@ -1,8 +1,20 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { decidirCorreoGoogle, idCorreoPendiente, normalizarCorreoPendiente } from "./correo-pendiente.ts"
-import { enviarVerificacionCambio, peticionCambioCorreo, URL_CONTINUAR_CORREO } from "./reenvio-correo.ts"
+import {
+  debePonerCorreoEnLaCuenta,
+  decidirCorreoGoogle,
+  idCorreoPendiente,
+  normalizarCorreoPendiente,
+  vistaCorreoAjustes,
+} from "./correo-pendiente.ts"
+import {
+  enviarVerificacionCambio,
+  envioTrajoCorreo,
+  peticionCambioCorreo,
+  peticionVerificacion,
+  URL_CONTINUAR_CORREO,
+} from "./reenvio-correo.ts"
 
 const funciones = readFileSync(new URL("../../../functions/src/correo.ts", import.meta.url), "utf8")
 const reenvio = readFileSync(new URL("./reenvio-correo.ts", import.meta.url), "utf8")
@@ -67,5 +79,57 @@ describe("correo pendiente entre teléfono y Google", () => {
     expect(funciones).toContain("enviarVerificacionCambio")
     expect(funciones).not.toContain("generateVerifyAndChangeEmailLink")
     expect(funciones).toContain('defineString("WEB_API_KEY", { default: "" })')
+    expect(funciones.indexOf("getUserByEmail")).toBeGreaterThan(-1)
+    expect(funciones.indexOf("getUserByEmail")).toBeLessThan(funciones.indexOf("tx.set"))
+    expect(funciones).toContain("usuarios/")
+    expect(funciones).toContain("updateUser")
+    expect(funciones).toContain("createCustomToken")
+  })
+
+  it("pone el correo en la cuenta solo si todavía no está verificado", () => {
+    expect(debePonerCorreoEnLaCuenta(null, false, "ana@comercio.mx")).toBe(true)
+    expect(debePonerCorreoEnLaCuenta("ana@comercio.mx", false, "ana@comercio.mx")).toBe(true)
+    expect(debePonerCorreoEnLaCuenta("ana@comercio.mx", true, "ana@comercio.mx")).toBe(false)
+    expect(debePonerCorreoEnLaCuenta("otro@comercio.mx", true, "ana@comercio.mx")).toBe(false)
+  })
+
+  it("muestra el pendiente legible y el verificado cuando ya coinciden", () => {
+    expect(vistaCorreoAjustes(null, false, null)).toEqual({ tipo: "vacio" })
+    expect(vistaCorreoAjustes(null, false, "ana@comercio.mx")).toEqual({ tipo: "pendiente", correo: "ana@comercio.mx" })
+    expect(vistaCorreoAjustes("ana@comercio.mx", false, null)).toEqual({ tipo: "pendiente", correo: "ana@comercio.mx" })
+    expect(vistaCorreoAjustes("ana@comercio.mx", true, null)).toEqual({ tipo: "verificado", correo: "ana@comercio.mx" })
+    expect(vistaCorreoAjustes("viejo@comercio.mx", true, "ana@comercio.mx")).toEqual({
+      tipo: "pendiente",
+      correo: "ana@comercio.mx",
+    })
+    expect(vistaCorreoAjustes("ana@comercio.mx", true, "ana@comercio.mx")).toEqual({
+      tipo: "verificado",
+      correo: "ana@comercio.mx",
+    })
+  })
+
+  it("no da por enviado VERIFY_EMAIL si la respuesta no trae el correo", async () => {
+    expect(envioTrajoCorreo({}, "ana@comercio.mx")).toBe(false)
+    expect(envioTrajoCorreo({ email: "ana@comercio.mx" }, "Ana@Comercio.mx")).toBe(true)
+    const llamadas: string[] = []
+    await expect(
+      enviarVerificacionCambio({
+        uid: "telefono-1",
+        correo: "ana@comercio.mx",
+        correoActual: null,
+        apiKey: "clave-publica",
+        crearToken: async () => "token",
+        fetch: async (url, init) => {
+          llamadas.push(init.body)
+          if (url.includes("signInWithCustomToken")) {
+            expect(init.headers["x-firebase-locale"]).toBe("es-419")
+            return { ok: true, json: async () => ({ idToken: "id-de-prueba" }) }
+          }
+          expect(JSON.parse(init.body)).toEqual(peticionVerificacion("id-de-prueba"))
+          return { ok: true, json: async () => ({}) }
+        },
+      }),
+    ).rejects.toThrow("no-se-pudo-reenviar")
+    expect(llamadas).toHaveLength(2)
   })
 })

@@ -39,7 +39,7 @@ export interface ServicioAuth {
   enlazarGooglePendiente(): Promise<ResultadoCodigo>
   correoGooglePendiente(): string | null
   guardarCorreo(correo: string): Promise<ResultadoCorreo>
-  reenviarAvisoCorreo(): Promise<void>
+  reenviarAvisoCorreo(correo?: string | null): Promise<void>
   reenviarCorreoPendiente(correo: string): Promise<void>
   recargarUsuario(): Promise<UsuarioSesion | null>
   confirmarVinculoTelefono(verificacionId: string, codigo: string): Promise<ResultadoCodigo>

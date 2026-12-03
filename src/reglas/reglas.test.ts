@@ -120,6 +120,16 @@ describe("reglas de Firestore y Storage", () => {
     await assertFails(ana.collection("correosPendientes").doc("hash").get())
     await assertFails(ana.collection("correosPendientes").doc("hash").set({ uid: "ana", correo: "ana@comercio.mx" }))
     await assertFails(nadie.collection("correosPendientes").doc("hash").get())
+    const beto = entorno.authenticatedContext("beto").firestore()
+    await entorno.withSecurityRulesDisabled(async (contexto) => {
+      await contexto.firestore().collection("usuarios").doc("ana").set({ correoPendiente: "ana@comercio.mx" })
+    })
+    await assertSucceeds(ana.collection("usuarios").doc("ana").get())
+    await assertFails(beto.collection("usuarios").doc("ana").get())
+    await assertFails(nadie.collection("usuarios").doc("ana").get())
+    await assertSucceeds(ana.collection("usuarios").doc("ana").update({ correoPendiente: null }))
+    await assertFails(ana.collection("usuarios").doc("ana").update({ correoPendiente: "otro@comercio.mx" }))
+    await assertFails(ana.collection("usuarios").doc("ana").set({ correoPendiente: "ana@comercio.mx" }))
     await assertFails(ana.collection("clabes").doc("012180000000000000").get())
     await assertFails(
       ana.collection("negocios").doc("ana").collection("cuenta").doc("pey").update({ "actual.estado": "ACTIVE" }),
@@ -207,6 +217,18 @@ describe("reglas de Firestore y Storage", () => {
     await assertFails(entorno.unauthenticatedContext().storage().ref(ruta).getMetadata())
     await assertFails(subir("beto", ruta))
     await assertFails(subir("ana", "negocios/beto/productos/latte/foto"))
+    const categoria = "negocios/ana/categorias/cafe/foto"
+    const imagen = (uid: string | null, destino: string, contentType: string, bytes = archivo) => {
+      const storage = uid ? entorno.authenticatedContext(uid).storage() : entorno.unauthenticatedContext().storage()
+      return Promise.resolve(storage.ref(destino).put(bytes, { contentType }))
+    }
+    await assertSucceeds(imagen("ana", categoria, "image/jpeg"))
+    await assertSucceeds(entorno.authenticatedContext("ana").storage().ref(categoria).getMetadata())
+    await assertFails(entorno.authenticatedContext("beto").storage().ref(categoria).getMetadata())
+    await assertFails(imagen("ana", categoria, "text/plain"))
+    await assertFails(imagen("ana", categoria, "image/jpeg", new Uint8Array(1024 * 1024)))
+    await assertFails(imagen("beto", categoria, "image/jpeg"))
+    await assertFails(imagen(null, categoria, "image/jpeg"))
   })
 
   it("exige nombre de hasta 40 letras y precio en centavos", async () => {
@@ -218,6 +240,12 @@ describe("reglas de Firestore y Storage", () => {
     await assertFails(productos.doc("cero").set({ ...valido, precioCentavos: 0 }))
     await assertFails(productos.doc("decimal").set({ ...valido, precioCentavos: 10.5 }))
     await assertSucceeds(ana.collection("negocios").doc("ana").collection("categorias").doc("nueva").set({ nombre: "Bebidas" }))
+    await assertSucceeds(
+      ana.collection("negocios").doc("ana").collection("categorias").doc("con-foto").set({ nombre: "Bebidas", tieneFoto: true }),
+    )
+    await assertFails(
+      ana.collection("negocios").doc("ana").collection("categorias").doc("mala-foto").set({ nombre: "Bebidas", tieneFoto: "si" }),
+    )
     await assertFails(ana.collection("negocios").doc("ana").collection("categorias").doc("mala").set({ nombre: "A".repeat(41) }))
   })
 

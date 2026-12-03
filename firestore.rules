@@ -106,6 +106,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /usuarios/{uid} {
+      allow read: if dueno(uid);
+      allow create, delete: if false;
+      allow update: if dueno(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['correoPendiente'])
+        && request.resource.data.correoPendiente == null;
+    }
+
     match /negocios/{uid} {
       allow read: if dueno(uid);
       allow create, delete: if false;
@@ -135,12 +143,21 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['nombre', 'precioCentavos', 'categoriaId', 'agotadoEl', 'tieneFoto']);
       }
 
+      function categoriaValida() {
+        return textoCorto(request.resource.data.nombre)
+          && (
+            request.resource.data.keys().hasOnly(['nombre'])
+            || (
+              request.resource.data.keys().hasOnly(['nombre', 'tieneFoto'])
+              && request.resource.data.tieneFoto is bool
+            )
+          );
+      }
+
       match /categorias/{id} {
         allow read: if dueno(uid);
         allow delete: if dueno(uid);
-        allow create, update: if dueno(uid)
-          && textoCorto(request.resource.data.nombre)
-          && request.resource.data.keys().hasOnly(['nombre']);
+        allow create, update: if dueno(uid) && categoriaValida();
       }
 
       match /productos/{id} {

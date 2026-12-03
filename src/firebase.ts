@@ -88,7 +88,9 @@ export function servicioDeAuth(): ServicioAuth | null {
     anotarCorreoPendiente: async (correo) => {
       const datos = datosDeFirebase();
       if (!datos) throw new Error("Falta la configuración de Firebase.");
-      await httpsCallable(datos.functions, "anotarCorreoPendiente")({ correo });
+      const respuesta = await httpsCallable(datos.functions, "anotarCorreoPendiente")({ correo });
+      const cuerpo = respuesta.data as { token?: unknown };
+      return typeof cuerpo.token === "string" ? cuerpo.token : null;
     },
     reenviarCorreoPendiente: async (correo) => {
       const datos = datosDeFirebase();

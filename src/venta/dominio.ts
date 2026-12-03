@@ -57,6 +57,8 @@ export const TEXTO_SI_QUITAR = "Sí, quitar producto"
 export const TEXTO_QUITAR_APOYO = "Sale del catálogo. Los tickets viejos no cambian."
 export const TEXTO_SI_BORRAR = "Sí, borrar categoría"
 export const TEXTO_CREAR_CATEGORIA = "Crear categoría"
+export const TEXTO_FALLO_CATEGORIA = "No se pudo guardar la categoría. Intenta otra vez."
+export const TEXTO_FALLO_IMAGEN = "No se pudo preparar la imagen. Elige otra."
 export const TEXTO_GUARDAR_NOMBRE = "Guardar nombre"
 export const TEXTO_RETOMAR = "Hay un cobro activo"
 export const TEXTO_RETOMAR_APOYO = "Muestra el mismo QR. Si haces otro, serían dos cobros."
@@ -91,6 +93,13 @@ export function ayudaNombre(nombre: string, intento: boolean): { texto: string; 
   if (limpio.length === 0 && intento) return { texto: TEXTO_NOMBRE_VACIO, error: true }
   if ([...nombre].length >= LIMITE_NOMBRE) return { texto: TEXTO_NOMBRE_LIMITE, error: false }
   return { texto: TEXTO_NOMBRE_AYUDA, error: false }
+}
+
+/** La foto de la categoría va primero. Si no hay, la de un producto. Si no, iniciales. */
+export function imagenDeBurbuja(propia: string | null | undefined, deProducto: string | null | undefined): string | null {
+  if (propia) return propia
+  if (deProducto) return deProducto
+  return null
 }
 
 export function iniciales(nombre: string): string {

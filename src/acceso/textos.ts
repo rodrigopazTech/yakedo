@@ -95,6 +95,12 @@ export const TEXTO_ENTRAR_TELEFONO = "Entrar con mi teléfono"
 
 export const TEXTO_REENVIO_FALLO = "No se pudo reenviar el correo. Intenta otra vez."
 
+export const TEXTO_CORREO_POR_CONFIRMAR = "Pendiente de confirmar"
+
+export const TEXTO_AGREGAR_CORREO = "Agregar correo"
+
+export const TEXTO_REENVIADO = "Te volvimos a mandar el enlace."
+
 export const TEXTO_REVISION_CORREO = "No se pudo revisar el correo. Intenta otra vez."
 
 export const TEXTO_TERMINOS = "Términos"

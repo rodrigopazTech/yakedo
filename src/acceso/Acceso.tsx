@@ -143,6 +143,9 @@ export function Acceso({
       alConfirmarCierre={vista.confirmarCierre}
       alVincular={vista.empezarVinculo}
       alCorreoPendiente={vista.correoPendienteEnOtraCuenta}
+      alAgregarCorreo={vista.pedirCorreo}
+      alReenviarCorreo={vista.reenviarCorreoAjustes}
+      avisoCorreo={vista.avisoCorreo}
     />
   )
 }

@@ -2,7 +2,7 @@ import { DividirMonto, PagoDividido, TicketConsolidado } from "../cobro/cuenta-d
 import dividir from "../cobro/activos/dividir.svg"
 import type { PlanUnificado, QrListo } from "../cobro/operaciones.ts"
 import { pantallaAlCobrar } from "../cobro/division.ts"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { doc, getDoc, onSnapshot, type Firestore } from "firebase/firestore"
 import { httpsCallable, type Functions } from "firebase/functions"
 import type { FirebaseStorage } from "firebase/storage"
@@ -46,6 +46,7 @@ import {
   formatoNumero,
   horaCompleta,
   horaMexico,
+  imagenDeBurbuja,
   iniciales,
   limitarNombre,
   mismoContenido,
@@ -84,6 +85,8 @@ import {
   TEXTO_DETALLE_COBRO,
   TEXTO_EJEMPLO_CATEGORIA,
   TEXTO_ENTENDIDO,
+  TEXTO_FALLO_CATEGORIA,
+  TEXTO_FALLO_IMAGEN,
   TEXTO_FOTO,
   TEXTO_FOTO_AYUDA,
   TEXTO_FOTO_TITULO,
@@ -111,6 +114,7 @@ import {
   type PedidoLeido,
 } from "./dominio.ts"
 import { GiroQr, Icono } from "./iconos.tsx"
+import { comprimirImagen } from "./imagen.ts"
 import {
   borrarCategoria,
   cancelarPedido,
@@ -124,10 +128,13 @@ import {
   leerCatalogo,
   leerConfirmaciones,
   leerFoto,
+  leerFotoCategoria,
+  marcarFotoCategoria,
   leerPedidos,
   quitarProducto,
   renombrarCategoria,
   subirFoto,
+  subirFotoCategoria,
   type CategoriaGuardada,
   type ProductoGuardado,
 } from "./repositorio.ts"
@@ -238,6 +245,7 @@ export function Nucleo({
   const [categorias, setCategorias] = useState<CategoriaGuardada[]>([])
   const [productos, setProductos] = useState<ProductoGuardado[]>([])
   const [fotos, setFotos] = useState<Record<string, string>>({})
+  const [fotosCategoria, setFotosCategoria] = useState<Record<string, string>>({})
   const [lineas, setLineas] = useState<LineaTicket[]>([])
   const [libreTexto, setLibreTexto] = useState("")
   const [libreConcepto, setLibreConcepto] = useState("")
@@ -257,7 +265,15 @@ export function Nucleo({
   const [segundos, setSegundos] = useState(5)
   const [internet, setInternet] = useState(false)
   const [yaPagado, setYaPagado] = useState(false)
-  const [dialogoCategoria, setDialogoCategoria] = useState<{ modo: "nueva" | "renombrar"; id: string | null; nombre: string; intento: boolean } | null>(null)
+  const [dialogoCategoria, setDialogoCategoria] = useState<{
+    modo: "nueva" | "renombrar"
+    id: string | null
+    nombre: string
+    intento: boolean
+    vistaLocal: string | null
+    archivo: Blob | null
+    guardando: boolean
+  } | null>(null)
   const [dialogoBorrar, setDialogoBorrar] = useState<{ id: string; nombre: string; productos: number } | null>(null)
   const [dialogoQuitar, setDialogoQuitar] = useState<{ id: string; nombre: string } | null>(null)
   const [dialogoCancelar, setDialogoCancelar] = useState<PedidoLeido | null>(null)
@@ -284,6 +300,8 @@ export function Nucleo({
   const [divisionLibre, setDivisionLibre] = useState(false)
   const camara = useRef<HTMLInputElement>(null)
   const galeria = useRef<HTMLInputElement>(null)
+  const camaraCategoria = useRef<HTMLInputElement>(null)
+  const galeriaCategoria = useRef<HTMLInputElement>(null)
   const ahora = Date.now()
 
   const pedidoId = pedidoCobro?.id
@@ -308,13 +326,78 @@ export function Nucleo({
     setCategorias(datos.categorias)
     setProductos(datos.productos)
     const siguientes: Record<string, string> = {}
-    await Promise.all(
-      datos.productos.filter((producto) => producto.tieneFoto).map(async (producto) => {
+    const deCategorias: Record<string, string> = {}
+    await Promise.all([
+      ...datos.productos.filter((producto) => producto.tieneFoto).map(async (producto) => {
         const url = await leerFoto(storage, uid, producto.id)
         if (url) siguientes[producto.id] = url
       }),
-    )
+      ...datos.categorias.filter((categoria) => categoria.tieneFoto).map(async (categoria) => {
+        const url = await leerFotoCategoria(storage, uid, categoria.id)
+        if (url) deCategorias[categoria.id] = url
+      }),
+    ])
     setFotos(siguientes)
+    setFotosCategoria(deCategorias)
+  }
+
+  function abrirCategoria(modo: "nueva" | "renombrar", id: string | null, nombre: string) {
+    setDialogoCategoria({
+      modo,
+      id,
+      nombre,
+      intento: false,
+      vistaLocal: id ? fotosCategoria[id] ?? null : null,
+      archivo: null,
+      guardando: false,
+    })
+  }
+
+  async function elegirImagenCategoria(archivo: File | null) {
+    if (!archivo || !dialogoCategoria) return
+    try {
+      const preparado = await comprimirImagen(archivo)
+      setDialogoCategoria({
+        ...dialogoCategoria,
+        archivo: preparado,
+        vistaLocal: URL.createObjectURL(preparado),
+      })
+    } catch {
+      setError(TEXTO_FALLO_IMAGEN)
+    }
+  }
+
+  async function guardarCategoria() {
+    if (!dialogoCategoria || dialogoCategoria.guardando) return
+    const limpio = dialogoCategoria.nombre.trim()
+    if (!limpio) {
+      setDialogoCategoria({ ...dialogoCategoria, intento: true })
+      return
+    }
+    if (!exigirLinea()) return
+    const actual = dialogoCategoria
+    setDialogoCategoria({ ...actual, guardando: true, intento: true })
+    let id = actual.id
+    try {
+      if (actual.modo === "nueva" && !id) {
+        id = await crearCategoria(db, uid, limpio)
+      } else if (id) {
+        await renombrarCategoria(db, uid, id, limpio)
+      }
+      if (!id) throw new Error("sin-id")
+      if (actual.archivo) {
+        await subirFotoCategoria(storage, uid, id, actual.archivo)
+        await marcarFotoCategoria(db, uid, id)
+      }
+      await recargarCatalogo()
+      setDialogoCategoria(null)
+    } catch {
+      setError(TEXTO_FALLO_CATEGORIA)
+      const creado = id
+      setDialogoCategoria((previo) =>
+        previo ? { ...previo, guardando: false, id: creado ?? previo.id, modo: creado ? "renombrar" : previo.modo } : previo,
+      )
+    }
   }
 
   async function recargarPedidos() {
@@ -875,7 +958,7 @@ export function Nucleo({
                 <div className="n-chips">
                   {chips.map((chip) => (
                     <button key={chip.id} className={chip.id === chipActivo ? "n-chip n-chip-activa" : "n-chip"} type="button" onClick={() => setCategoriaVenta(chip.id)}>
-                      <span>{fotosDeCategoria.has(chip.id) ? <img src={fotosDeCategoria.get(chip.id)} alt="" /> : iniciales(chip.nombre)}</span>
+                      <span>{imagenDeBurbuja(fotosCategoria[chip.id], fotosDeCategoria.get(chip.id)) ? <img src={imagenDeBurbuja(fotosCategoria[chip.id], fotosDeCategoria.get(chip.id)) ?? ""} alt="" /> : iniciales(chip.nombre)}</span>
                       {chip.nombre}
                     </button>
                   ))}
@@ -977,11 +1060,11 @@ export function Nucleo({
                 className={chip.id === categoriaEdicion ? "n-chip n-chip-activa" : "n-chip"}
                 type="button"
                 onClick={() => {
-                  if (chip.id === "nueva") setDialogoCategoria({ modo: "nueva", id: null, nombre: "", intento: false })
+                  if (chip.id === "nueva") abrirCategoria("nueva", null, "")
                   else setCategoriaEdicion(chip.id)
                 }}
               >
-                <span>{chip.id === "nueva" ? <Icono nombre="mas" /> : iniciales(chip.nombre)}</span>
+                <span>{chip.id === "nueva" ? <Icono nombre="mas" /> : imagenDeBurbuja(fotosCategoria[chip.id], null) ? <img src={fotosCategoria[chip.id]} alt="" /> : iniciales(chip.nombre)}</span>
                 {chip.nombre}
               </button>
             ))}
@@ -996,7 +1079,7 @@ export function Nucleo({
             </strong>
             {categoriaEditor ? (
               <div>
-                <button className="boton-secundario" type="button" onClick={() => setDialogoCategoria({ modo: "renombrar", id: categoriaEditor.id, nombre: categoriaEditor.nombre, intento: false })}>Renombrar</button>
+                <button className="boton-secundario" type="button" onClick={() => abrirCategoria("renombrar", categoriaEditor.id, categoriaEditor.nombre)}>Renombrar</button>
                 <button
                   className="boton-secundario"
                   type="button"
@@ -1046,7 +1129,7 @@ export function Nucleo({
             ))}
           </ul>
           <footer className="n-pie">
-            <button className="boton-secundario" type="button" onClick={() => setDialogoCategoria({ modo: "nueva", id: null, nombre: "", intento: false })}>Nueva categoría</button>
+            <button className="boton-secundario" type="button" onClick={() => abrirCategoria("nueva", null, "")}>Nueva categoría</button>
             <button className="boton-principal" type="button" onClick={() => { setForma(formaVacia(categoriaEditor?.id ?? null)); setVista("producto") }}>{TEXTO_AGREGAR}</button>
           </footer>
         </main>
@@ -1088,7 +1171,7 @@ export function Nucleo({
               <div className="n-chips">
                 {categorias.map((categoria) => (
                   <button key={categoria.id} className={forma.categoriaId === categoria.id ? "n-chip n-chip-activa" : "n-chip"} type="button" onClick={() => setForma({ ...forma, categoriaId: categoria.id })}>
-                    <span>{iniciales(categoria.nombre)}</span>
+                    <span>{fotosCategoria[categoria.id] ? <img src={fotosCategoria[categoria.id]} alt="" /> : iniciales(categoria.nombre)}</span>
                     {categoria.nombre}
                   </button>
                 ))}
@@ -1401,21 +1484,18 @@ export function Nucleo({
           modo={dialogoCategoria.modo}
           nombre={dialogoCategoria.nombre}
           intento={dialogoCategoria.intento}
+          vistaLocal={dialogoCategoria.vistaLocal}
+          guardando={dialogoCategoria.guardando}
           alNombre={(valor) => setDialogoCategoria({ ...dialogoCategoria, nombre: limitarNombre(valor) })}
-          alCerrar={() => setDialogoCategoria(null)}
-          alGuardar={() => {
-            const limpio = dialogoCategoria.nombre.trim()
-            if (!limpio) {
-              setDialogoCategoria({ ...dialogoCategoria, intento: true })
-              return
-            }
-            if (!exigirLinea()) return
-            const accion = dialogoCategoria.modo === "nueva"
-              ? crearCategoria(db, uid, limpio)
-              : renombrarCategoria(db, uid, dialogoCategoria.id ?? "", limpio)
-            void accion.then(() => recargarCatalogo())
-            setDialogoCategoria(null)
+          alCerrar={() => {
+            if (!dialogoCategoria.guardando) setDialogoCategoria(null)
           }}
+          alGuardar={() => void guardarCategoria()}
+          alTomar={() => camaraCategoria.current?.click()}
+          alGaleria={() => galeriaCategoria.current?.click()}
+          alArchivo={(archivo) => void elegirImagenCategoria(archivo)}
+          camara={camaraCategoria}
+          galeria={galeriaCategoria}
         />
       ) : null}
       {dialogoBorrar ? (
@@ -1629,31 +1709,54 @@ function DialogoCategoria({
   modo,
   nombre,
   intento,
+  vistaLocal,
+  guardando,
   alNombre,
   alCerrar,
   alGuardar,
+  alTomar,
+  alGaleria,
+  alArchivo,
+  camara,
+  galeria,
 }: {
   modo: "nueva" | "renombrar"
   nombre: string
   intento: boolean
+  vistaLocal: string | null
+  guardando: boolean
   alNombre: (valor: string) => void
   alCerrar: () => void
   alGuardar: () => void
+  alTomar: () => void
+  alGaleria: () => void
+  alArchivo: (archivo: File | null) => void
+  camara: RefObject<HTMLInputElement | null>
+  galeria: RefObject<HTMLInputElement | null>
 }) {
   const vacio = intento && nombre.trim().length === 0
   return (
     <div className="n-velo">
-      <div className="n-dialogo" role="dialog">
-        <h2>{modo === "nueva" ? "Nueva categoría" : "Renombrar categoría"}</h2>
+      <div className="n-dialogo" role="dialog" aria-labelledby="titulo-categoria">
+        <h2 id="titulo-categoria">{modo === "nueva" ? "Nueva categoría" : "Renombrar categoría"}</h2>
         <p>{modo === "nueva" ? TEXTO_CATEGORIA_APOYO : TEXTO_RENOMBRAR_APOYO}</p>
         <label>
           Nombre
           <input value={nombre} maxLength={40} onChange={(evento) => alNombre(evento.target.value)} />
           <small className={vacio ? "n-error" : ""}>{vacio ? "Escribe un nombre." : TEXTO_EJEMPLO_CATEGORIA}</small>
         </label>
+        <div className="n-chip">
+          <span>{vistaLocal ? <img src={vistaLocal} alt="" /> : iniciales(nombre || "Nueva")}</span>
+          {TEXTO_FOTO}
+        </div>
+        <p>{TEXTO_FOTO_AYUDA} {TEXTO_FOTO_TOMA}</p>
+        <button className="boton-secundario" type="button" onClick={alTomar} disabled={guardando}>{TEXTO_TOMAR}</button>
+        <button className="boton-secundario" type="button" onClick={alGaleria} disabled={guardando}>{TEXTO_GALERIA}</button>
+        <input ref={camara} type="file" accept="image/*" capture="environment" hidden onChange={(evento) => alArchivo(evento.target.files?.[0] ?? null)} />
+        <input ref={galeria} type="file" accept="image/*" hidden onChange={(evento) => alArchivo(evento.target.files?.[0] ?? null)} />
         <div className="n-dialogo-acciones">
-          <button className="boton-secundario" type="button" onClick={alCerrar}>Cancelar</button>
-          <button className="boton-principal" type="button" onClick={alGuardar}>{modo === "nueva" ? TEXTO_CREAR_CATEGORIA : TEXTO_GUARDAR_NOMBRE}</button>
+          <button className="boton-secundario" type="button" onClick={alCerrar} disabled={guardando}>Cancelar</button>
+          <button className="boton-principal" type="button" onClick={alGuardar} disabled={guardando}>{modo === "nueva" ? TEXTO_CREAR_CATEGORIA : TEXTO_GUARDAR_NOMBRE}</button>
         </div>
       </div>
     </div>
