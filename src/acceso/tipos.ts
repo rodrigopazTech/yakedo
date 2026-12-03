@@ -5,6 +5,7 @@ export type DialogoAcceso =
   | { tipo: "fallo" }
   | { tipo: "fallo-correo" }
   | { tipo: "enlace-correo" }
+  | { tipo: "correo-pendiente"; correo: string }
   | { tipo: "coincide"; correo: string }
   | { tipo: "distintas"; cuenta: string; google: string }
 
@@ -39,6 +40,7 @@ export interface ServicioAuth {
   correoGooglePendiente(): string | null
   guardarCorreo(correo: string): Promise<ResultadoCorreo>
   reenviarAvisoCorreo(): Promise<void>
+  reenviarCorreoPendiente(correo: string): Promise<void>
   recargarUsuario(): Promise<UsuarioSesion | null>
   confirmarVinculoTelefono(verificacionId: string, codigo: string): Promise<ResultadoCodigo>
   cerrarSesion(): Promise<void>

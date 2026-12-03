@@ -346,6 +346,11 @@ a.enlace:visited {
   cursor: pointer;
 }
 
+.acceso-salir {
+  height: 48px;
+  padding: 0;
+}
+
 .acceso-campo {
   display: flex;
   flex-direction: column;
@@ -3607,6 +3612,19 @@ button.ajustes-fila {
   pointer-events: none;
 }
 
+.n-metodo-tope {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.n-metodo em {
+  padding: 6px 12px;
+  line-height: 20px;
+}
+
+.n-metodo-codi,
 .n-metodo-codi-carga,
 .n-metodo-codi-carga:disabled {
   border-color: var(--color-marca);
@@ -3615,13 +3633,20 @@ button.ajustes-fila {
   opacity: 1;
 }
 
+.n-metodo-codi .n-metodo-icono,
 .n-metodo-codi-carga .n-metodo-icono {
   background: rgba(255, 255, 255, 0.15);
 }
 
+.n-metodo-codi em,
 .n-metodo-codi-carga em {
+  padding: 6px 12px;
+  border-radius: 999px;
   background: #fff;
   color: var(--color-marca);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
 }
 
 .n-qr-hueco {

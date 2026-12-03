@@ -120,6 +120,7 @@ import {
   crearPedidoLibre,
   crearProducto,
   guardarProducto,
+  escucharPendientes,
   leerCatalogo,
   leerConfirmaciones,
   leerFoto,
@@ -243,6 +244,7 @@ export function Nucleo({
   const [avisoLibre, setAvisoLibre] = useState<string | null>(null)
   const cobroMeta = useRef<{ tipo: "venta" | "libre"; apartados: number }>({ tipo: "venta", apartados: 0 })
   const [pedidos, setPedidos] = useState<PedidoLeido[]>([])
+  const [pendientesVivos, setPendientesVivos] = useState<PedidoLeido[] | null>(null)
   const [categoriaVenta, setCategoriaVenta] = useState<string | null>(null)
   const [categoriaEdicion, setCategoriaEdicion] = useState("todas")
   const [forma, setForma] = useState<Forma | null>(null)
@@ -344,7 +346,8 @@ export function Nucleo({
     })
     const alCaer = () => setInternet(true)
     window.addEventListener("offline", alCaer)
-    return () => { vigente = false; window.removeEventListener("offline", alCaer) }
+    const soltarPendientes = escucharPendientes(db, uid, setPendientesVivos)
+    return () => { vigente = false; soltarPendientes(); window.removeEventListener("offline", alCaer) }
     // La carga inicial baja el catálogo al abrir la venta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid])
@@ -423,7 +426,7 @@ export function Nucleo({
     return false
   }
 
-  const pendientes = pedidos.filter((pedido) => pedido.estado === "Pendiente")
+  const pendientes = pendientesVivos ?? pedidos.filter((pedido) => pedido.estado === "Pendiente")
   const ticket = vistaTicket(lineas, productos.length > 0)
   const chips = chipsVenta(
     categorias,
@@ -833,7 +836,7 @@ export function Nucleo({
                 <span>{fechaBarra(ahora)}</span>
               </div>
               {pendientes.length > 0 ? (
-                <button className="n-pendientes" type="button" onClick={() => { setPanel(true); void recargarPedidos() }}>
+                <button className="n-pendientes" type="button" onClick={() => setPanel(true)}>
                   <Icono nombre="reloj" />
                   Pendientes
                   <em>{pendientes.length}</em>
@@ -1199,11 +1202,13 @@ export function Nucleo({
               <strong>{cobrarVista.efectivo}</strong>
               <span>{cobrarVista.efectivoAyuda}</span>
             </button>
-            <button className={creandoQr ? "n-metodo n-metodo-codi-carga" : cobrarVista.codiHabilitado ? "n-metodo" : "n-metodo n-metodo-apagado"} type="button" disabled={!cobrarVista.codiHabilitado || creandoQr} onClick={() => void elegirCodi()}>
-              <span className="n-metodo-icono">
-                {creandoQr ? <GiroQr tamano={48} tono="blanco" /> : <Icono nombre="qr" tamano={40} />}
+            <button className={creandoQr ? "n-metodo n-metodo-codi n-metodo-codi-carga" : cobrarVista.codiHabilitado ? "n-metodo n-metodo-codi" : "n-metodo n-metodo-apagado"} type="button" disabled={!cobrarVista.codiHabilitado || creandoQr} onClick={() => void elegirCodi()}>
+              <span className="n-metodo-tope">
+                <span className="n-metodo-icono">
+                  {creandoQr ? <GiroQr tamano={48} tono="blanco" /> : <Icono nombre="qr" tamano={40} />}
+                </span>
+                {cobrarVista.codiPastilla ? <em>{cobrarVista.codiPastilla}</em> : null}
               </span>
-              {cobrarVista.codiPastilla ? <em>{cobrarVista.codiPastilla}</em> : null}
               <strong>{cobrarVista.codi}</strong>
               <span>{creandoQr ? "Generando QR…" : cobrarVista.codiAyuda}</span>
             </button>

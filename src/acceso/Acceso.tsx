@@ -30,10 +30,13 @@ export function Acceso({
       <PantallaBienvenida
         ocupado={vista.ocupado}
         dialogo={vista.dialogo}
+        avisoReenvio={vista.avisoReenvio}
         alNumero={vista.entrarConNumero}
         alGoogle={vista.entrarConGoogle}
         alCerrarDialogo={vista.cerrarDialogo}
         alContinuarCoincidencia={vista.continuarCoincidencia}
+        alReenviarPendiente={vista.reenviarPendiente}
+        alEntrarConTelefono={vista.entrarConTelefono}
       />
     )
   }
@@ -78,10 +81,15 @@ export function Acceso({
         error={paso.error}
         ocupado={vista.ocupado}
         dialogo={vista.dialogo}
+        pedirSalida={vista.pedirSalida}
+        textoCierre={vista.textoCierre ?? ""}
         alCambiar={vista.escribirCorreo}
         alGuardar={vista.guardarCorreo}
         alCerrarDialogo={vista.cerrarDialogo}
         alContinuarCoincidencia={vista.continuarCoincidencia}
+        alCerrarSesion={vista.pedirCierre}
+        alCancelarSalida={vista.cancelarCierre}
+        alConfirmarSalida={vista.confirmarCierre}
       />
     )
   }
@@ -92,10 +100,15 @@ export function Acceso({
         valor={paso.valor}
         ocupado={vista.ocupado}
         dialogo={vista.dialogo}
+        pedirSalida={vista.pedirSalida}
+        textoCierre={vista.textoCierre ?? ""}
         alConfirmar={vista.guardarCorreo}
         alCambiar={vista.volver}
         alCerrarDialogo={vista.cerrarDialogo}
         alContinuarCoincidencia={vista.continuarCoincidencia}
+        alCerrarSesion={vista.pedirCierre}
+        alCancelarSalida={vista.cancelarCierre}
+        alConfirmarSalida={vista.confirmarCierre}
       />
     )
   }
@@ -105,10 +118,13 @@ export function Acceso({
       <PantallaBienvenida
         ocupado={vista.ocupado}
         dialogo={vista.dialogo}
+        avisoReenvio={vista.avisoReenvio}
         alNumero={vista.entrarConNumero}
         alGoogle={vista.entrarConGoogle}
         alCerrarDialogo={vista.cerrarDialogo}
         alContinuarCoincidencia={vista.continuarCoincidencia}
+        alReenviarPendiente={vista.reenviarPendiente}
+        alEntrarConTelefono={vista.entrarConTelefono}
       />
     )
   }
@@ -126,6 +142,7 @@ export function Acceso({
       alCancelarCierre={vista.cancelarCierre}
       alConfirmarCierre={vista.confirmarCierre}
       alVincular={vista.empezarVinculo}
+      alCorreoPendiente={vista.correoPendienteEnOtraCuenta}
     />
   )
 }

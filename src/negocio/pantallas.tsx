@@ -14,7 +14,6 @@ import iconoAlerta from "./activos/icono-alerta.svg"
 import iconoAyuda from "./activos/icono-ayuda.svg"
 import iconoBanco from "./activos/icono-banco.svg"
 import iconoBillete from "./activos/icono-billete.svg"
-import iconoCampana from "./activos/icono-campana.svg"
 import iconoCelular from "./activos/icono-celular.svg"
 import iconoCheck from "./activos/icono-check.svg"
 import iconoCheckChico from "./activos/icono-check-chico.svg"
@@ -67,6 +66,7 @@ export function PantallaAlta({
   alTipo,
   alAyuda,
   alContinuar,
+  alCerrarSesion,
 }: {
   clabe: string
   nombre: string
@@ -81,6 +81,7 @@ export function PantallaAlta({
   alTipo: (tipo: TipoPersona) => void
   alAyuda: () => void
   alContinuar: () => void
+  alCerrarSesion: () => void
 }) {
   return (
     <main className="alta">
@@ -161,6 +162,9 @@ export function PantallaAlta({
             Continuar
           </button>
           <p className="alta-nota">Nunca te pedimos contraseñas.</p>
+          <button className="boton-fantasma acceso-salir" type="button" onClick={alCerrarSesion}>
+            Cerrar sesión
+          </button>
         </form>
       </section>
     </main>
@@ -200,11 +204,13 @@ export function PantallaEstado({
   bloque,
   alSeguir,
   alReintentar,
+  alCerrarSesion,
 }: {
   negocio: NegocioGuardado
   bloque: BloqueCuenta
   alSeguir: () => void
   alReintentar: () => void
+  alCerrarSesion: () => void
 }) {
   const error = bloque.estado === "ERROR"
   const activa = bloque.estado === "ACTIVE"
@@ -235,10 +241,7 @@ export function PantallaEstado({
           </div>
         </dl>
         {activa ? (
-          <>
-            <FilaEstado icono={iconoQr} titulo="QR en pantalla" detalle="Tu cliente lo escanea desde la app de su banco." />
-            <FilaEstado icono={iconoCampana} titulo="Aviso al celular" detalle="Le llega el cobro en la app de su banco." />
-          </>
+          <FilaEstado icono={iconoQr} titulo="QR en pantalla" detalle="Tu cliente lo escanea desde la app de su banco." />
         ) : error ? (
           <>
             <FilaEstado icono={iconoBillete} titulo="Mientras, solo puedes cobrar en efectivo" detalle="CoDi sigue apagado hasta que tu cuenta quede activa." />
@@ -259,6 +262,9 @@ export function PantallaEstado({
             {activa ? "Ir al catálogo" : "Empezar a vender"}
           </button>
         )}
+        <button className="boton-fantasma acceso-salir" type="button" onClick={alCerrarSesion}>
+          Cerrar sesión
+        </button>
       </section>
     </main>
   )
@@ -549,10 +555,28 @@ export function AvisoCuenta({ texto }: { texto: string }) {
   )
 }
 
-export function MarcoCargando({ children }: { children: ReactNode }) {
+export function MarcoCargando({
+  children,
+  alSalir,
+  alReintentar,
+}: {
+  children: ReactNode
+  alSalir?: () => void
+  alReintentar?: () => void
+}) {
   return (
     <main className="arranque">
       <p>{children}</p>
+      {alReintentar ? (
+        <button className="boton-cerrar" type="button" onClick={alReintentar}>
+          Intentar otra vez
+        </button>
+      ) : null}
+      {alSalir ? (
+        <button className="boton-cerrar" type="button" onClick={alSalir}>
+          Cerrar sesión
+        </button>
+      ) : null}
     </main>
   )
 }

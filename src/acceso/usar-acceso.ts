@@ -27,6 +27,7 @@ import {
   TEXTO_CORREO_INVALIDO,
   TEXTO_FALLO_ENVIO,
   TEXTO_FALLO_VERIFICACION,
+  TEXTO_REENVIO_FALLO,
 } from "./textos.ts"
 import type { DialogoAcceso, MetodoEntrada, ServicioAuth, UsuarioSesion } from "./tipos.ts"
 
@@ -77,6 +78,11 @@ export interface VistaAcceso {
   empezarVinculo: () => void
   volver: () => void
   faltaConfirmarCorreo: boolean
+  pedirSalida: boolean
+  avisoReenvio: string | null
+  reenviarPendiente: () => void
+  entrarConTelefono: () => void
+  correoPendienteEnOtraCuenta: (correo: string) => void
 }
 
 function almacenDelNavegador(): AlmacenClave | null {
@@ -102,6 +108,8 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
   const [usuario, setUsuario] = useState<UsuarioSesion | null>(null)
   const [metodo, setMetodo] = useState<MetodoEntrada | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  const [pedirSalida, setPedirSalida] = useState(false)
+  const [avisoReenvio, setAvisoReenvio] = useState<string | null>(null)
   const [reloj, setReloj] = useState(() => Date.now())
 
   useEffect(() => {
@@ -111,6 +119,8 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
     return servicio.observar((entrante) => {
       if (!primera) return
       primera = false
+      setDialogo(null)
+      setPedirSalida(false)
       if (!entrante) {
         setUsuario(null)
         setPaso({ nombre: "bienvenida" })
@@ -379,6 +389,11 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
         .finally(() => setOcupado(false))
     },
     cerrarDialogo() {
+      if (dialogo?.tipo === "fallo-correo" || dialogo?.tipo === "sin-red") {
+        setDialogo(null)
+        setOcupado(false)
+        return
+      }
       if (dialogo?.tipo === "enlace-correo" && entradaPendiente) {
         const entrante = entradaPendiente
         setEntradaPendiente(null)
@@ -440,10 +455,16 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
     pedirCierre() {
       const decision = intentarCerrarSesion(hayCobroActivo)
       if (!decision.permitido) return
-      setPaso({ nombre: "dentro", confirmarCierre: true })
+      setDialogo(null)
+      if (paso.nombre === "dentro") {
+        setPaso({ nombre: "dentro", confirmarCierre: true })
+        return
+      }
+      setPedirSalida(true)
     },
     cancelarCierre() {
-      setPaso({ nombre: "dentro", confirmarCierre: false })
+      setPedirSalida(false)
+      if (paso.nombre === "dentro") setPaso({ nombre: "dentro", confirmarCierre: false })
     },
     confirmarCierre() {
       if (!servicio || hayCobroActivo) return
@@ -454,6 +475,8 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
           borrarMetodoEntrada(almacenDelNavegador())
           setUsuario(null)
           setMetodo(null)
+          setDialogo(null)
+          setPedirSalida(false)
           setPaso({ nombre: "bienvenida" })
         })
         .finally(() => setOcupado(false))
@@ -463,6 +486,8 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
     },
     volver() {
       if (paso.nombre === "confirma-correo") {
+        setDialogo(null)
+        setOcupado(false)
         setPaso({ nombre: "correo", valor: paso.valor, error: null })
         return
       }
@@ -471,6 +496,35 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
         return
       }
       setPaso({ nombre: "bienvenida" })
+    },
+    pedirSalida,
+    avisoReenvio,
+    reenviarPendiente() {
+      if (dialogo?.tipo !== "correo-pendiente" || !servicio || ocupado) return
+      const correo = dialogo.correo
+      setOcupado(true)
+      setAvisoReenvio(null)
+      void servicio
+        .reenviarCorreoPendiente(correo)
+        .then(() => setAvisoReenvio(null))
+        .catch(() => setAvisoReenvio(TEXTO_REENVIO_FALLO))
+        .finally(() => setOcupado(false))
+    },
+    entrarConTelefono() {
+      setDialogo(null)
+      setAvisoReenvio(null)
+      setPaso({ nombre: "numero", digitos: "", error: null, vinculando: false })
+    },
+    correoPendienteEnOtraCuenta(correo: string) {
+      borrarMetodoEntrada(almacenDelNavegador())
+      setUsuario(null)
+      setMetodo(null)
+      setOcupado(false)
+      setPedirSalida(false)
+      setAvisoReenvio(null)
+      setPaso({ nombre: "bienvenida" })
+      setDialogo({ tipo: "correo-pendiente", correo })
+      if (servicio) void servicio.cerrarSesion().catch(() => undefined)
     },
     faltaConfirmarCorreo: Boolean(
       usuario &&

@@ -83,6 +83,20 @@ export const TEXTO_SIN_RED = "Para entrar, este dispositivo tiene que estar cone
 
 export const TEXTO_ENTENDIDO = "Entendido"
 
+/** Textos propuestos, pendientes de aprobación de Rodrigo. */
+export const TEXTO_CORREO_PENDIENTE_TITULO = "Confirma tu correo"
+
+export const TEXTO_CORREO_PENDIENTE =
+  "Ese correo está esperando confirmación en tu cuenta con teléfono. Abre el enlace que te mandamos o entra con tu teléfono."
+
+export const TEXTO_REENVIAR_CORREO = "Reenviar correo"
+
+export const TEXTO_ENTRAR_TELEFONO = "Entrar con mi teléfono"
+
+export const TEXTO_REENVIO_FALLO = "No se pudo reenviar el correo. Intenta otra vez."
+
+export const TEXTO_REVISION_CORREO = "No se pudo revisar el correo. Intenta otra vez."
+
 export const TEXTO_TERMINOS = "Términos"
 
 export const TEXTO_AVISO_PRIVACIDAD = "Aviso de privacidad"

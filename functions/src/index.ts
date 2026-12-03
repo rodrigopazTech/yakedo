@@ -15,7 +15,11 @@ import {
 import { crearCobroQr as crearQr, unificarCobro as unificar, vencerReloj } from "../../src/cobro/operaciones.ts"
 import { crearClientePey } from "../../src/negocio/dominio/pey.ts"
 import { verificarFirma } from "../../src/negocio/dominio/firma.ts"
+import { datePaidCrudo, lineaTiempoWebhook, webhookEscribio } from "../../src/cobro/pey-qr.ts"
 import type { TipoPersona } from "../../src/negocio/dominio/alta.ts"
+import { anotarCorreoPendiente, reenviarCorreoPendiente, revisarCorreoGoogle } from "./correo.ts"
+
+export { anotarCorreoPendiente, reenviarCorreoPendiente, revisarCorreoGoogle }
 
 /**
  * Pey solo se llama desde aquí. PEY_API_KEY y PEY_WEBHOOK_SECRET
@@ -152,25 +156,51 @@ export const elegirSeguirConActual = onCall(async (request) => {
   }
 })
 
+function registrarTiempoWebhook(entrada: {
+  recibidoEn: number
+  webhookTimestamp: string
+  datePaid: string | number | null
+  resultado: string
+}): void {
+  console.log(
+    lineaTiempoWebhook({
+      ...entrada,
+      duracionMs: Date.now() - entrada.recibidoEn,
+      escrito: webhookEscribio(entrada.resultado),
+    }),
+  )
+}
+
 export const webhookPey = onRequest({ secrets: [peyWebhookSecret] }, async (req, res) => {
+  const recibidoEn = Date.now()
+  const webhookTimestamp = req.header("webhook-timestamp") ?? ""
   if (req.method !== "POST") {
+    registrarTiempoWebhook({ recibidoEn, webhookTimestamp, datePaid: null, resultado: "metodo" })
     res.status(405).send("Método no permitido")
     return
   }
   const cuerpo = req.rawBody ? req.rawBody.toString("utf8") : ""
+  let datePaid: string | number | null = null
+  try {
+    datePaid = datePaidCrudo(JSON.parse(cuerpo) as unknown)
+  } catch {
+    datePaid = null
+  }
   const veredicto = await verificarFirma({
     id: req.header("webhook-id") ?? "",
-    marca: req.header("webhook-timestamp") ?? "",
+    marca: webhookTimestamp,
     firma: req.header("webhook-signature") ?? "",
     cuerpo,
     secreto: peyWebhookSecret.value(),
     ahora: Date.now(),
   })
   if (!veredicto.ok) {
+    registrarTiempoWebhook({ recibidoEn, webhookTimestamp, datePaid, resultado: "firma" })
     res.status(401).send("Firma inválida")
     return
   }
   const resultado = await recibirEvento(req.header("webhook-id") ?? "", cuerpo, almacenFirestore())
+  registrarTiempoWebhook({ recibidoEn, webhookTimestamp, datePaid, resultado })
   if (resultado === "incompleto") {
     res.status(400).send("Evento incompleto")
     return

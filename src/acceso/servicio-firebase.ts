@@ -39,6 +39,10 @@ export interface OpcionesServicio {
   verificarCorreo?: (usuario: User, correo: string, ajustes: ActionCodeSettings) => Promise<void>
   /** Sustituye deleteUser cuando el correo ya es de otra cuenta. */
   borrarUsuario?: (usuario: User) => Promise<void>
+  /** Anota el correo pendiente en el servidor después de verifyBeforeUpdateEmail. */
+  anotarCorreoPendiente?: (correo: string) => Promise<void>
+  /** Reenvía el enlace cuando ya no hay sesión del teléfono. */
+  reenviarCorreoPendiente?: (correo: string) => Promise<void>
 }
 
 const verificadores = new WeakMap<Auth, RecaptchaVerifier>()
@@ -173,6 +177,7 @@ export function crearServicioFirebase(auth: Auth, opciones: OpcionesServicio = {
       const borrar = opciones.borrarUsuario ?? deleteUser
       try {
         await verificar(usuario, correo, { url: URL_CONFIRMAR_CORREO })
+        if (opciones.anotarCorreoPendiente) await opciones.anotarCorreoPendiente(correo)
         return {
           tipo: "guardado",
           usuario: { ...mapearUsuario(usuario), correo, correoVerificado: false },
@@ -184,6 +189,11 @@ export function crearServicioFirebase(auth: Auth, opciones: OpcionesServicio = {
         }
         throw error
       }
+    },
+
+    async reenviarCorreoPendiente(correo) {
+      if (!opciones.reenviarCorreoPendiente) throw new Error("No hay reenvío de correo.")
+      await opciones.reenviarCorreoPendiente(correo)
     },
 
     async reenviarAvisoCorreo() {
