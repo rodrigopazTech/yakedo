@@ -96,20 +96,27 @@ describe("confirmar correo con enlace", () => {
     expect(resultado.tipo).toBe("guardado")
   })
 
-  it("sigue borrando la sesión si el correo ya es de otra cuenta", async () => {
-    let borrados = 0
+  it("avisa que el correo ya está en uso y conserva la sesión", async () => {
     const servicio = crearServicioFirebase(authCon(usuarioFirebase("previo@comercio.mx")), {
       verificarCorreo: async () => {
         throw errorCon("auth/email-already-in-use")
       },
-      borrarUsuario: async () => {
-        borrados += 1
+    })
+
+    await expect(servicio.guardarCorreo("ana@comercio.mx")).resolves.toEqual({ tipo: "en-uso" })
+    expect(fuente).toContain('codigo === "auth/email-already-in-use"')
+    expect(fuente).toContain('codigo === "auth/email-already-exists"')
+    expect(fuente).not.toContain("deleteUser")
+  })
+
+  it("trata auth/email-already-exists como correo en uso", async () => {
+    const servicio = crearServicioFirebase(authCon(usuarioFirebase("previo@comercio.mx")), {
+      verificarCorreo: async () => {
+        throw errorCon("auth/email-already-exists")
       },
     })
 
-    await expect(servicio.guardarCorreo("ana@comercio.mx")).resolves.toEqual({ tipo: "ya-es-de-google" })
-    expect(borrados).toBe(1)
-    expect(fuente).toContain('codigo === "auth/email-already-in-use"')
+    await expect(servicio.guardarCorreo("ana@comercio.mx")).resolves.toEqual({ tipo: "en-uso" })
   })
 
   it("no trata operation-not-allowed como falta de internet", async () => {
@@ -182,8 +189,7 @@ describe("confirmar correo con enlace", () => {
     expect(dialogo).toBeGreaterThan(llamada)
   })
 
-  it("no deja entrar si anotar dice que el correo es de otra cuenta", async () => {
-    let borrados = 0
+  it("avisa y no manda el enlace si anotar dice que el correo es de otra cuenta", async () => {
     let avisos = 0
     const servicio = crearServicioFirebase(authCon(usuarioFirebase()), {
       anotarCorreoPendiente: async () => {
@@ -192,14 +198,15 @@ describe("confirmar correo con enlace", () => {
       enviarAviso: async () => {
         avisos += 1
       },
-      borrarUsuario: async () => {
-        borrados += 1
-      },
     })
 
-    await expect(servicio.guardarCorreo("ana@comercio.mx")).resolves.toEqual({ tipo: "ya-es-de-google" })
-    expect(borrados).toBe(1)
+    await expect(servicio.guardarCorreo("ana@comercio.mx")).resolves.toEqual({ tipo: "en-uso" })
     expect(avisos).toBe(0)
+    expect(pantallas).toContain("TEXTO_CORREO_EN_USO")
+    expect(pantallas).toContain("TEXTO_AGREGAR_DESPUES")
+    expect(pantallas).toContain("TEXTO_CAMBIAR_CORREO")
+    expect(acceso).toContain('tipo: "correo-en-uso"')
+    expect(acceso).toContain("marcarCorreoDespues")
   })
 
   it("recarga al usuario al volver y no esconde el fallo de reenviar", () => {

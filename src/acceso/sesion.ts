@@ -13,10 +13,39 @@ export interface DecisionCierre {
   aviso: string | null
 }
 
-/** El teléfono sin correo todavía no puede seguir: hay que escribirlo. */
-export function destinoTrasTelefono(usuario: UsuarioSesion): DestinoTrasEntrar {
-  if (!usuario.correo) return "correo"
-  return "dentro"
+/**
+ * El teléfono sin correo pasa por ese paso, salvo que ya haya elegido
+ * agregarlo después. Esa decisión vive fuera de React, por cuenta.
+ */
+export function destinoTrasTelefono(
+  usuario: UsuarioSesion,
+  correoDespues = false,
+): DestinoTrasEntrar {
+  if (correoDespues || usuario.correo) return "dentro"
+  return "correo"
+}
+
+/**
+ * La recarga trae teléfono y correo nuevos. Si todavía no llegaron,
+ * se conserva lo que la sesión ya mostraba.
+ */
+export function usuarioFresco(
+  actual: UsuarioSesion | null,
+  entrante: UsuarioSesion,
+): UsuarioSesion {
+  if (!actual || actual.uid !== entrante.uid) return entrante
+  const pendienteLocal = Boolean(
+    actual.correo &&
+      !actual.correoVerificado &&
+      actual.correo.toLowerCase() !== (entrante.correo ?? "").toLowerCase(),
+  )
+  return {
+    ...entrante,
+    telefono: entrante.telefono ?? actual.telefono,
+    correo: pendienteLocal ? actual.correo : (entrante.correo ?? actual.correo),
+    correoVerificado: pendienteLocal ? false : entrante.correo ? entrante.correoVerificado : actual.correoVerificado,
+    proveedores: entrante.proveedores.length > 0 ? entrante.proveedores : actual.proveedores,
+  }
 }
 
 export function mismoNegocio(uidA: string, uidB: string): boolean {

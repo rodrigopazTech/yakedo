@@ -266,7 +266,7 @@ describe("emulador de Auth", () => {
     expect(google.usuario.correo).toBe("otro@comercio.mx")
   })
 
-  it("no abre un segundo negocio si Google ya tenía ese correo", async () => {
+  it("conserva el teléfono si el correo ya es de Google y no vincula ese número en silencio", async () => {
     const correo = "primero@comercio.mx"
     const servicio = crearServicio()
     const google = await entrarConGoogle(servicio, correo, "google-primero")
@@ -279,9 +279,10 @@ describe("emulador de Auth", () => {
     expect(mismoNegocio(telefono.uid, google.usuario.uid)).toBe(false)
     await correoPrevioEnEmulador()
     const choque = await servicio.guardarCorreo(correo)
-    expect(choque.tipo).toBe("ya-es-de-google")
-    expect(auth.currentUser).toBeNull()
+    expect(choque.tipo).toBe("en-uso")
+    expect(auth.currentUser?.uid).toBe(telefono.uid)
 
+    await servicio.cerrarSesion()
     const deNuevo = await entrarConGoogle(servicio, correo, "google-primero")
     expect(deNuevo.tipo).toBe("sesion")
     if (deNuevo.tipo !== "sesion") return
@@ -291,11 +292,8 @@ describe("emulador de Auth", () => {
     if (pedido.tipo !== "enviado") throw new Error(pedido.tipo)
     const codigo = await codigoDel(aE164(digitos))
     const vinculo = await servicio.confirmarVinculoTelefono(pedido.verificacionId, codigo)
-    expect(vinculo.tipo).toBe("sesion")
-    if (vinculo.tipo !== "sesion") return
-    expect(vinculo.usuario.uid).toBe(google.usuario.uid)
-    expect(vinculo.usuario.telefono).toBe(aE164(digitos))
-    expect(vinculo.usuario.correo).toBe(correo)
+    expect(vinculo.tipo).toBe("telefono-en-uso")
+    expect(auth.currentUser?.uid).toBe(google.usuario.uid)
   })
 
   it("no vuelve a pedir el correo si el enlace ya se confirmó", async () => {

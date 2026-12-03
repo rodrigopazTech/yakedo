@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { correoQuedoParaDespues, marcarCorreoDespues } from "./almacen-correo.ts"
 import {
   borrarMetodoEntrada,
   guardarMetodoEntrada,
@@ -21,7 +22,14 @@ import {
   pedirOtroCodigo,
 } from "./flujo.ts"
 import { limitarNumero, validarNumero } from "./numero.ts"
-import { correoUtil, debeEnlazarGoogle, destinoTrasTelefono, inferirMetodo, textoDeCierre } from "./sesion.ts"
+import {
+  correoUtil,
+  debeEnlazarGoogle,
+  destinoTrasTelefono,
+  inferirMetodo,
+  textoDeCierre,
+  usuarioFresco,
+} from "./sesion.ts"
 import {
   TEXTO_CODIGO_VENCIDO,
   TEXTO_CORREO_INVALIDO,
@@ -88,6 +96,9 @@ export interface VistaAcceso {
   pedirCorreo: () => void
   reenviarCorreoAjustes: (correo: string) => void
   avisoCorreo: string | null
+  agregarDespues: () => void
+  abrirAjustes: boolean
+  refrescarUsuario: () => void
 }
 
 function almacenDelNavegador(): AlmacenClave | null {
@@ -116,7 +127,9 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
   const [pedirSalida, setPedirSalida] = useState(false)
   const [avisoReenvio, setAvisoReenvio] = useState<string | null>(null)
   const [avisoCorreo, setAvisoCorreo] = useState<string | null>(null)
+  const [abrirAjustes, setAbrirAjustes] = useState(false)
   const [reloj, setReloj] = useState(() => Date.now())
+  const correoDesdeAjustes = useRef(false)
 
   useEffect(() => {
     if (!servicio) return
@@ -135,7 +148,9 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
       const metodoGuardado = leerMetodoEntrada(almacenDelNavegador(), entrante.uid) ?? inferirMetodo(entrante)
       setUsuario(entrante)
       setMetodo(metodoGuardado)
-      if (metodoGuardado === "telefono" && destinoTrasTelefono(entrante) === "correo") {
+      setAbrirAjustes(false)
+      const despues = correoQuedoParaDespues(almacenDelNavegador(), entrante.uid)
+      if (metodoGuardado === "telefono" && destinoTrasTelefono(entrante, despues) === "correo") {
         setPaso({ nombre: "correo", valor: "", error: null })
         return
       }
@@ -149,7 +164,7 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
     const recargar = () => {
       void servicio.recargarUsuario().then((entrante) => {
         if (!vivo || !entrante) return
-        setUsuario(entrante)
+        setUsuario((actual) => usuarioFresco(actual, entrante))
         if (!entrante.correoVerificado) return
         setPaso((actual) =>
           actual.nombre === "correo" || actual.nombre === "confirma-correo"
@@ -181,13 +196,22 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
     guardarMetodoEntrada(almacenDelNavegador(), uid, entrada)
   }
 
-  function entrarDentro(entrante: UsuarioSesion, entrada: MetodoEntrada) {
+  function entrarDentro(
+    entrante: UsuarioSesion,
+    entrada: MetodoEntrada,
+    opciones?: { ajustes?: boolean },
+  ) {
     setUsuario(entrante)
     recordar(entrante.uid, entrada)
-    if (entrada === "telefono" && destinoTrasTelefono(entrante) === "correo") {
+    const desdeAjustes = opciones?.ajustes || correoDesdeAjustes.current
+    correoDesdeAjustes.current = false
+    const despues = correoQuedoParaDespues(almacenDelNavegador(), entrante.uid)
+    if (!desdeAjustes && entrada === "telefono" && destinoTrasTelefono(entrante, despues) === "correo") {
+      setAbrirAjustes(false)
       setPaso({ nombre: "correo", valor: "", error: null })
       return
     }
+    setAbrirAjustes(desdeAjustes)
     setPaso({ nombre: "dentro", confirmarCierre: false })
   }
 
@@ -207,6 +231,12 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
 
       if (resultado.tipo === "sin-red") {
         setDialogo({ tipo: "sin-red" })
+        setPaso((actual) => (actual.nombre === "codigo" ? { ...actual, error: null } : actual))
+        return
+      }
+
+      if (resultado.tipo === "telefono-en-uso") {
+        setDialogo({ tipo: "telefono-en-uso" })
         setPaso((actual) => (actual.nombre === "codigo" ? { ...actual, error: null } : actual))
         return
       }
@@ -238,7 +268,7 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
         return
       }
 
-      entrarDentro(resultado.usuario, metodo ?? "google")
+      entrarDentro(resultado.usuario, metodo ?? "google", { ajustes: true })
     } finally {
       setOcupado(false)
     }
@@ -406,11 +436,8 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
             setPaso({ nombre: "correo", valor, error: resultado.error })
             return
           }
-          if (resultado.tipo === "ya-es-de-google") {
-            setUsuario(null)
-            setMetodo(null)
-            setPaso({ nombre: "bienvenida" })
-            setDialogo({ tipo: "coincide", correo: valor })
+          if (resultado.tipo === "en-uso") {
+            setDialogo({ tipo: "correo-en-uso" })
             return
           }
           if (resultado.usuario.correoVerificado) {
@@ -520,11 +547,15 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
           setMetodo(null)
           setDialogo(null)
           setPedirSalida(false)
+          setAbrirAjustes(false)
+          correoDesdeAjustes.current = false
           setPaso({ nombre: "bienvenida" })
         })
         .finally(() => setOcupado(false))
     },
     empezarVinculo() {
+      correoDesdeAjustes.current = false
+      setAbrirAjustes(false)
       setPaso({ nombre: "numero", digitos: "", error: null, vinculando: true })
     },
     volver() {
@@ -535,10 +566,28 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
         return
       }
       if (paso.nombre === "numero" && paso.vinculando && usuario) {
+        setAbrirAjustes(true)
+        setPaso({ nombre: "dentro", confirmarCierre: false })
+        return
+      }
+      if (paso.nombre === "correo" && correoDesdeAjustes.current && usuario) {
+        correoDesdeAjustes.current = false
+        setDialogo(null)
+        setAbrirAjustes(true)
         setPaso({ nombre: "dentro", confirmarCierre: false })
         return
       }
       setPaso({ nombre: "bienvenida" })
+    },
+    agregarDespues() {
+      if (!usuario) return
+      marcarCorreoDespues(almacenDelNavegador(), usuario.uid)
+      setDialogo(null)
+      setOcupado(false)
+      const desdeAjustes = correoDesdeAjustes.current
+      correoDesdeAjustes.current = false
+      if (desdeAjustes) setAbrirAjustes(true)
+      setPaso({ nombre: "dentro", confirmarCierre: false })
     },
     pedirSalida,
     avisoReenvio,
@@ -559,6 +608,8 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
       setPaso({ nombre: "numero", digitos: "", error: null, vinculando: false })
     },
     pedirCorreo() {
+      correoDesdeAjustes.current = true
+      setAbrirAjustes(false)
       setAvisoCorreo(null)
       setDialogo(null)
       setPaso({ nombre: "correo", valor: "", error: null })
@@ -576,6 +627,14 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
         .finally(() => setOcupado(false))
     },
     avisoCorreo,
+    abrirAjustes,
+    refrescarUsuario() {
+      if (!servicio) return
+      void servicio.recargarUsuario().then((entrante) => {
+        if (!entrante) return
+        setUsuario((actual) => usuarioFresco(actual, entrante))
+      })
+    },
     correoPendienteEnOtraCuenta(correo: string) {
       borrarMetodoEntrada(almacenDelNavegador())
       setUsuario(null)

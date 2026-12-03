@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
+import { correoQuedoParaDespues, marcarCorreoDespues } from "./almacen-correo.ts"
 import { borrarMetodoEntrada, guardarMetodoEntrada, leerMetodoEntrada } from "./almacen-metodo.ts"
 import {
   ESPERA_OTRO_CODIGO_MS,
   clasificarErrorCodigo,
   codigoCompleto,
+  esTelefonoYaEnUso,
   dialogoDeFallo,
   esFalloDeRed,
   limitarCodigo,
@@ -28,6 +30,7 @@ import {
   mismoNegocio,
   textoDeCierre,
   textoEntrasteCon,
+  usuarioFresco,
 } from "./sesion.ts"
 import {
   PALABRAS_PROHIBIDAS,
@@ -36,7 +39,11 @@ import {
   TEXTO_CODIGO_INCORRECTO,
   TEXTO_CODIGO_VENCIDO,
   TEXTO_COBRO_ACTIVO,
+  TEXTO_AGREGAR_DESPUES,
+  TEXTO_CORREO_EN_USO,
   TEXTO_CORREO_INVALIDO,
+  TEXTO_FILA_TELEFONO,
+  TEXTO_TELEFONO_EN_USO,
   mensajeNumeroIncompleto,
   textoEsperaOtroCodigo,
 } from "./textos.ts"
@@ -99,6 +106,32 @@ describe("número de teléfono", () => {
 
   it("muestra el teléfono con el prefijo visible", () => {
     expect(formatearTelefonoVisible("+525512345678")).toBe("+52 55 1234 5678")
+    expect(formatearTelefonoVisible("+525643069168")).toBe("+52 56 4306 9168")
+  })
+
+  it("tras vincular recarga el usuario y avisa si el número ya está en uso", () => {
+    expect(esTelefonoYaEnUso("auth/credential-already-in-use")).toBe(true)
+    expect(esTelefonoYaEnUso("auth/account-exists-with-different-credential")).toBe(true)
+    expect(esTelefonoYaEnUso("auth/invalid-verification-code")).toBe(false)
+    expect(servicio).toContain("await resultado.user.reload()")
+    expect(servicio).toContain('return { tipo: "telefono-en-uso" }')
+    expect(acceso).toContain('tipo: "telefono-en-uso"')
+    expect(pantallas).toContain("TEXTO_FILA_TELEFONO")
+    expect(pantallas).toContain("formatearTelefonoVisible")
+    const previo = usuario({ telefono: "+525643069168", correo: null })
+    const fresco = usuarioFresco(
+      previo,
+      usuario({ telefono: null, correo: "ana@comercio.mx", correoVerificado: true, proveedores: ["google"] }),
+    )
+    expect(fresco.telefono).toBe("+525643069168")
+    expect(fresco.correo).toBe("ana@comercio.mx")
+    expect(fresco.correoVerificado).toBe(true)
+    const pendiente = usuarioFresco(
+      usuario({ correo: "nuevo@comercio.mx", correoVerificado: false }),
+      usuario({ correo: "viejo@comercio.mx", correoVerificado: true }),
+    )
+    expect(pendiente.correo).toBe("nuevo@comercio.mx")
+    expect(pendiente.correoVerificado).toBe(false)
   })
 })
 
@@ -149,9 +182,28 @@ describe("código SMS", () => {
 })
 
 describe("correo, Google y cierre", () => {
-  it("pide correo si el teléfono no lo tiene y no lo vuelve a pedir si ya está", () => {
+  it("pide correo si el teléfono no lo tiene y no lo vuelve a pedir si ya está o lo dejó para después", () => {
     expect(destinoTrasTelefono(usuario())).toBe("correo")
     expect(destinoTrasTelefono(usuario({ correo: "ana@comercio.mx" }))).toBe("dentro")
+    expect(destinoTrasTelefono(usuario(), true)).toBe("dentro")
+
+    const memoria = new Map<string, string>()
+    const almacen = {
+      getItem: (clave: string) => memoria.get(clave) ?? null,
+      setItem: (clave: string, valor: string) => {
+        memoria.set(clave, valor)
+      },
+      removeItem: (clave: string) => {
+        memoria.delete(clave)
+      },
+    }
+    marcarCorreoDespues(almacen, "uid-1")
+    expect(correoQuedoParaDespues(almacen, "uid-1")).toBe(true)
+    expect(correoQuedoParaDespues(almacen, "uid-2")).toBe(false)
+    expect(destinoTrasTelefono(usuario(), correoQuedoParaDespues(almacen, "uid-1"))).toBe("dentro")
+    expect(destinoTrasTelefono(usuario(), correoQuedoParaDespues(almacen, "uid-2"))).toBe("correo")
+    expect(acceso).toContain("marcarCorreoDespues")
+    expect(acceso).toContain("correoQuedoParaDespues")
   })
 
   it("enlaza Google solo con el mismo correo ya confirmado", () => {
@@ -243,6 +295,12 @@ describe("diseño y sesión en el cliente", () => {
     expect(pantallas).not.toContain("Cafetería La Esquina")
     expect(pantallas).not.toContain("UI PROVISIONAL")
     expect(textosFuente).toContain("Revisa el correo. Falta algo.")
+    expect(textosFuente).toContain(TEXTO_AGREGAR_DESPUES)
+    expect(textosFuente).toContain(TEXTO_CORREO_EN_USO)
+    expect(textosFuente).toContain(TEXTO_FILA_TELEFONO)
+    expect(textosFuente).toContain(TEXTO_TELEFONO_EN_USO)
+    expect(pantallas).toContain("TEXTO_AGREGAR_CORREO")
+    expect(pantallas).toContain("TEXTO_AGREGAR_DESPUES")
     expect(estilos).toContain("--sombra-dialogo: 0 8px 24px 0 rgba(28, 25, 21, 0.18)")
     expect(estilos).toContain("--sombra-toast: 0 6px 20px rgba(0, 0, 0, 0.2)")
   })
