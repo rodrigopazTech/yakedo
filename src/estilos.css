@@ -3712,6 +3712,13 @@ button.ajustes-fila {
   gap: 8px;
 }
 
+.div-qr-parte {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--color-tinta-suave);
+}
+
 .div-qr > b {
   font-size: 18px;
   line-height: 24px;

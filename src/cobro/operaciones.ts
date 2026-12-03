@@ -1,6 +1,7 @@
 import { ErrorDeNegocio } from "../negocio/dominio/operaciones.ts"
 import { ErrorPey, type ClientePey } from "../negocio/dominio/pey.ts"
 import type { RepositorioNegocio } from "../negocio/dominio/repositorio.ts"
+import { conceptoQr, conceptoQrDividido } from "./concepto.ts"
 import { indicesPagados, repartoValido } from "./division.ts"
 import type { CobroGuardado, PedidoParaCobro } from "./modelo.ts"
 import { VIGENCIA_MS } from "./reloj.ts"
@@ -69,12 +70,16 @@ export async function crearCobroQr(
   }
   const cobroId = crypto.randomUUID()
   const otroCobro = vigente(pedido, reloj())
+  const concept = typeof parte === "number" && pedido.montos
+    ? conceptoQrDividido(pedido.numero, parte, pedido.montos.length)
+    : conceptoQr(pedido.numero)
   let creado
   try {
     creado = await pey.crearQr({
       totalCentavos: monto,
       bankAccountId,
       metadata: { negocioId: uid, pedidoId, cobroId },
+      concept,
     })
   } catch (error) {
     if (error instanceof ErrorPey || error instanceof ErrorDeNegocio) {
@@ -163,6 +168,7 @@ function pagoDeConsulta(consulta: QrConsultado, cobro: CobroGuardado, uid: strin
     datePaidMs: consulta.datePaidMs,
     transactionId: consulta.transactionId,
     numRef: null,
+    // La consulta de respaldo no crea el QR. Este null no es el concept del alta.
     concept: null,
     metadata: { negocioId: uid, pedidoId: cobro.pedidoId, cobroId: cobro.id },
   }
