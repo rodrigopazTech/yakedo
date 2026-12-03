@@ -2,8 +2,13 @@ import type { EstadoCuentaPey } from "./cuenta.ts"
 import { esEstadoPey } from "./cuenta.ts"
 import {
   cuerpoCrearQr,
+  deduplicarPagos,
+  leerPaginaPagosQr,
   leerQrConsultado,
   leerQrCreado,
+  PARAM_PAGINA_QR,
+  TOPE_PAGINAS_QR,
+  type PagoListadoQr,
   type QrConsultado,
   type QrCreado,
   type SolicitudQr,
@@ -43,6 +48,8 @@ export interface ClientePey {
   consultarCuenta(bankAccountId: string): Promise<CuentaConsultada>
   crearQr(solicitud: SolicitudQr): Promise<QrCreado>
   consultarQr(codiQrId: string): Promise<QrConsultado>
+  /** Todas las páginas de pagos de un QR fijo. Deduplica por `transactionId`. */
+  listarPagosDeQr(codiQrId: string): Promise<PagoListadoQr[]>
 }
 
 function comoObjeto(valor: unknown): Record<string, unknown> {
@@ -184,6 +191,27 @@ export function crearClientePey(opciones: {
     async consultarQr(codiQrId) {
       const json = await llamar(`/transaction/codi/qr/${encodeURIComponent(codiQrId)}`, { method: "GET" })
       return leerQrConsultado(json)
+    },
+    async listarPagosDeQr(codiQrId) {
+      const id = encodeURIComponent(codiQrId)
+      const vistos = new Set<string>()
+      const tokens = new Set<string>()
+      const pagos: PagoListadoQr[] = []
+      let token: string | null = null
+      for (let pagina = 0; pagina < TOPE_PAGINAS_QR; pagina += 1) {
+        const query = token ? `?${PARAM_PAGINA_QR}=${encodeURIComponent(token)}` : ""
+        const json = await llamar(`/transaction/codi/qr/${id}${query}`, { method: "GET" })
+        const leida = leerPaginaPagosQr(json)
+        for (const pago of leida.pagos) {
+          if (vistos.has(pago.transactionId)) continue
+          vistos.add(pago.transactionId)
+          pagos.push(pago)
+        }
+        if (!leida.nextToken || tokens.has(leida.nextToken)) break
+        tokens.add(leida.nextToken)
+        token = leida.nextToken
+      }
+      return deduplicarPagos(pagos)
     },
   }
 }

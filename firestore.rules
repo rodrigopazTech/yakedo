@@ -66,7 +66,7 @@ service cloud.firestore {
 
     function camposProtegidos() {
       return !request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny(['montos', 'confirmaciones', 'items', 'total', 'numero', 'tipo', 'concepto']);
+        .hasAny(['montos', 'confirmaciones', 'items', 'total', 'numero', 'tipo', 'concepto', 'numeroProvisional']);
     }
 
     match /config/{documento} {
@@ -91,6 +91,10 @@ service cloud.firestore {
     }
 
     match /pagosSinAsignar/{id} {
+      allow read, write: if false;
+    }
+
+    match /liguesQr/{id} {
       allow read, write: if false;
     }
 
@@ -177,6 +181,11 @@ service cloud.firestore {
           && request.resource.data.valor is int
           && request.resource.data.valor == resource.data.valor + 1
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['valor']);
+      }
+
+      match /qrFijo/{id} {
+        allow read: if dueno(uid);
+        allow write: if false;
       }
 
       match /pedidos/{pedidoId} {

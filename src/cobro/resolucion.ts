@@ -74,6 +74,7 @@ function dejarSinAsignar(tx: TxCobro, webhookId: string, pago: PagoQr, ahora: nu
     transactionId: pago.transactionId,
     numRef: pago.numRef,
     concept: pago.concept,
+    trackingKey: pago.trackingKey ?? null,
     metadata: pago.metadata,
     recibidoEn: ahora,
   })

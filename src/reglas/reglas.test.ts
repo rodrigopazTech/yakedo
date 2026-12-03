@@ -273,6 +273,33 @@ describe("reglas de Firestore y Storage", () => {
     )
   })
 
+  it("deja leer el QR fijo al dueño y no escribirlo", async () => {
+    await entorno.withSecurityRulesDisabled(async (contexto) => {
+      await contexto.firestore().collection("negocios").doc("ana").collection("qrFijo").doc("actual").set({
+        bankAccountId: "ba_1",
+        codiQrId: "qr_fijo",
+        qrString: "cadena",
+        creadoEn: new Date(),
+      })
+    })
+    const ana = entorno.authenticatedContext("ana").firestore()
+    const beto = entorno.authenticatedContext("beto").firestore()
+    const qr = ana.collection("negocios").doc("ana").collection("qrFijo").doc("actual")
+    await assertSucceeds(qr.get())
+    await assertFails(qr.set({ bankAccountId: "otra", codiQrId: "x", qrString: "y", creadoEn: new Date() }))
+    await assertFails(beto.collection("negocios").doc("ana").collection("qrFijo").doc("actual").get())
+    await assertFails(ana.collection("liguesQr").doc("tx").get())
+    const pedidos = ana.collection("negocios").doc("ana").collection("pedidos")
+    await assertSucceeds(pedidos.doc("prov").set({
+      estado: "Pendiente",
+      total: 1000,
+      numero: 3,
+      numeroProvisional: "K7NP-0001",
+      tipo: "venta",
+    }))
+    await assertFails(pedidos.doc("prov").update({ numeroProvisional: "Q4RM-0002" }))
+  })
+
   it("el emulador cargó las reglas", () => {
     expect(entorno.projectId).toBe(PROYECTO)
   })

@@ -2,7 +2,7 @@ import { initializeApp } from "firebase-admin/app"
 import { onCall, onRequest, HttpsError, type CallableRequest } from "firebase-functions/v2/https"
 import { defineSecret } from "firebase-functions/params"
 import { setGlobalOptions } from "firebase-functions/v2"
-import { almacenFirestore } from "./almacen.ts"
+import { almacenFirestore, operacionesQrFijo } from "./almacen.ts"
 import {
   ErrorDeNegocio,
   cambiarClabe as cambiar,
@@ -13,6 +13,7 @@ import {
   type EntradaAlta,
 } from "../../src/negocio/dominio/operaciones.ts"
 import { crearCobroQr as crearQr, unificarCobro as unificar, vencerReloj } from "../../src/cobro/operaciones.ts"
+import { asegurarQrFijo, consultarPagosQrFijo, type ResultadoLigue } from "../../src/cobro/qr-fijo.ts"
 import { crearClientePey } from "../../src/negocio/dominio/pey.ts"
 import { verificarFirma } from "../../src/negocio/dominio/firma.ts"
 import { datePaidCrudo, lineaTiempoWebhook, webhookEscribio } from "../../src/cobro/pey-qr.ts"
@@ -141,6 +142,48 @@ export const vencerCobro = onCall({ secrets: [peyApiKey] }, async (request) => {
     const cobroId = texto(datos.cobroId)
     if (!pedidoId || !cobroId) throw new ErrorDeNegocio("datos", "Falta el cobro.")
     return await vencerReloj(uidDe(request), pedidoId, cobroId, almacenFirestore(), cliente(), Date.now())
+  } catch (error) {
+    throw traducir(error)
+  }
+})
+
+export const crearQrFijo = onCall({ secrets: [peyApiKey] }, async (request) => {
+  try {
+    const ops = operacionesQrFijo()
+    return await asegurarQrFijo(uidDe(request), ops, cliente(), () => Date.now())
+  } catch (error) {
+    throw traducir(error)
+  }
+})
+
+export const listarPagosQrFijo = onCall({ secrets: [peyApiKey] }, async (request) => {
+  try {
+    const uid = uidDe(request)
+    const ops = operacionesQrFijo()
+    const pey = cliente()
+    return await consultarPagosQrFijo(uid, {
+      leerQrFijo: (id) => ops.leerQrFijo(id),
+      listarSinAsignar: (codiQrId) => ops.listarSinAsignar(codiQrId),
+      resolverPagoQr: (webhookId, pago, ahora) => ops.resolverPagoQr(webhookId, pago, ahora),
+      listarPagosDeQr: (codiQrId) => pey.listarPagosDeQr(codiQrId),
+    }, Date.now())
+  } catch (error) {
+    throw traducir(error)
+  }
+})
+
+export const ligarPagoQrFijo = onCall(async (request) => {
+  try {
+    const datos = request.data && typeof request.data === "object" ? (request.data as Record<string, unknown>) : {}
+    const pagoId = texto(datos.pagoId)
+    const pedidoId = texto(datos.pedidoId)
+    if (!pagoId || !pedidoId) throw new ErrorDeNegocio("datos", "Falta el pago o la venta.")
+    const uid = uidDe(request)
+    const ops = operacionesQrFijo()
+    const qr = await ops.leerQrFijo(uid)
+    if (!qr) throw new ErrorDeNegocio("sin-cuenta", "Primero crea el QR de respaldo con internet.")
+    const resultado: ResultadoLigue = await ops.ligar(uid, pagoId, pedidoId, Date.now(), qr)
+    return { resultado }
   } catch (error) {
     throw traducir(error)
   }

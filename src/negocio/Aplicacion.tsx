@@ -17,9 +17,10 @@ import {
   type TipoPersona,
 } from "./dominio/alta.ts"
 import { cuentaVisible, revisarClabe, soloNumeros } from "./dominio/clabe.ts"
-import { motivoCobroApagado, puedeCambiarClabe, tramiteAbierto, type CuentaDocumento, type NegocioGuardado } from "./dominio/cuenta.ts"
+import { motivoCobroApagado, puedeCambiarClabe, tramiteAbierto, codiDisponible, type CuentaDocumento, type NegocioGuardado } from "./dominio/cuenta.ts"
 import { vistaCorreoAjustes } from "./dominio/correo-pendiente.ts"
 import { Nucleo } from "../venta/Nucleo.tsx"
+import { SeccionSinInternet } from "../cobro/pantalla-sin-internet.tsx"
 import {
   AvisoCuenta,
   DialogoAyudaClabe,
@@ -368,6 +369,7 @@ export function Aplicacion({
             alEdicionAbierta={() => setPedirEdicion(false)}
             alAjustes={() => setVista("ajustes")}
             alEstado={() => setVista("estado")}
+            bankAccountId={codiDisponible(cuenta) ? cuenta?.actual?.bankAccountId ?? null : null}
           />
         </div>
       ) : null}
@@ -452,6 +454,15 @@ export function Aplicacion({
             }
             if (cambio === "sin-activa") setVista("estado")
           }}
+          complemento={firebase ? (
+            <SeccionSinInternet
+              uid={usuario.uid}
+              db={firebase.db}
+              functions={firebase.functions}
+              nombre={negocio.nombre}
+              bankAccountId={codiDisponible(cuenta) ? cuenta?.actual?.bankAccountId ?? null : null}
+            />
+          ) : null}
         />
       ) : null}
       {ayuda ? <DialogoAyudaClabe alCerrar={() => setAyuda(false)} /> : null}
