@@ -85,6 +85,7 @@ export function Acceso({
         textoCierre={vista.textoCierre ?? ""}
         alCambiar={vista.escribirCorreo}
         alGuardar={vista.guardarCorreo}
+        alDespues={vista.agregarDespues}
         alCerrarDialogo={vista.cerrarDialogo}
         alContinuarCoincidencia={vista.continuarCoincidencia}
         alCerrarSesion={vista.pedirCierre}
@@ -104,6 +105,7 @@ export function Acceso({
         textoCierre={vista.textoCierre ?? ""}
         alConfirmar={vista.guardarCorreo}
         alCambiar={vista.volver}
+        alDespues={vista.agregarDespues}
         alCerrarDialogo={vista.cerrarDialogo}
         alContinuarCoincidencia={vista.continuarCoincidencia}
         alCerrarSesion={vista.pedirCierre}
@@ -146,6 +148,8 @@ export function Acceso({
       alAgregarCorreo={vista.pedirCorreo}
       alReenviarCorreo={vista.reenviarCorreoAjustes}
       avisoCorreo={vista.avisoCorreo}
+      abrirEnAjustes={vista.abrirAjustes}
+      alRefrescarUsuario={vista.refrescarUsuario}
     />
   )
 }

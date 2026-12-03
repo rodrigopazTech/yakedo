@@ -30,6 +30,13 @@ export function textoDeEspera(ahora: number, esperaHasta: number): string | null
   return textoEsperaOtroCodigo(resta)
 }
 
+export function esTelefonoYaEnUso(codigoFirebase: string): boolean {
+  return (
+    codigoFirebase === "auth/credential-already-in-use" ||
+    codigoFirebase === "auth/account-exists-with-different-credential"
+  )
+}
+
 export function clasificarErrorCodigo(codigoFirebase: string): ErrorCodigo | "otro" {
   if (
     codigoFirebase === "auth/invalid-verification-code" ||

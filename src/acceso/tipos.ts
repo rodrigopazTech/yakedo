@@ -6,6 +6,8 @@ export type DialogoAcceso =
   | { tipo: "fallo-correo" }
   | { tipo: "enlace-correo" }
   | { tipo: "correo-pendiente"; correo: string }
+  | { tipo: "correo-en-uso" }
+  | { tipo: "telefono-en-uso" }
   | { tipo: "coincide"; correo: string }
   | { tipo: "distintas"; cuenta: string; google: string }
 
@@ -23,7 +25,7 @@ export type ResultadoGoogle =
 
 export type ResultadoCorreo =
   | { tipo: "guardado"; usuario: UsuarioSesion }
-  | { tipo: "ya-es-de-google" }
+  | { tipo: "en-uso" }
 
 export type ResultadoCodigo =
   | { tipo: "sesion"; usuario: UsuarioSesion }
@@ -31,6 +33,7 @@ export type ResultadoCodigo =
   | { tipo: "vencido" }
   | { tipo: "otro" }
   | { tipo: "sin-red" }
+  | { tipo: "telefono-en-uso" }
 
 export interface ServicioAuth {
   enviarCodigo(telefonoE164: string): Promise<string>

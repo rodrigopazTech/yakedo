@@ -3,7 +3,6 @@ import {
   GoogleAuthProvider,
   PhoneAuthProvider,
   RecaptchaVerifier,
-  deleteUser,
   linkWithCredential,
   onAuthStateChanged,
   sendEmailVerification,
@@ -18,11 +17,10 @@ import {
   type User,
   type UserCredential,
 } from "firebase/auth"
-import { clasificarErrorCodigo, esFalloDeRed } from "./codigo.ts"
+import { clasificarErrorCodigo, esFalloDeRed, esTelefonoYaEnUso } from "./codigo.ts"
 import type {
   MetodoEntrada,
   ResultadoCodigo,
-  ResultadoCorreo,
   ResultadoGoogle,
   ServicioAuth,
   UsuarioSesion,
@@ -40,8 +38,6 @@ export interface OpcionesServicio {
   verificarCorreo?: (usuario: User, correo: string, ajustes: ActionCodeSettings) => Promise<void>
   /** Sustituye sendEmailVerification cuando el correo ya está en la cuenta. */
   enviarAviso?: (usuario: User, ajustes: ActionCodeSettings) => Promise<void>
-  /** Sustituye deleteUser cuando el correo ya es de otra cuenta. */
-  borrarUsuario?: (usuario: User) => Promise<void>
   /**
    * Anota el pendiente y, si la cuenta no tiene correo, lo pone antes de enviar.
    * Puede devolver un token nuevo: cambiar el correo invalida la sesión actual.
@@ -61,6 +57,7 @@ function esCorreoAjeno(error: unknown): boolean {
   const codigo = codigoDe(error)
   return (
     codigo === "auth/email-already-in-use" ||
+    codigo === "auth/email-already-exists" ||
     codigo === "functions/already-exists" ||
     codigo === "already-exists"
   )
@@ -212,7 +209,6 @@ export function crearServicioFirebase(auth: Auth, opciones: OpcionesServicio = {
       if (!usuario) throw new Error("No hay sesión para guardar el correo.")
       const verificar = opciones.verificarCorreo ?? verifyBeforeUpdateEmail
       const enviarAviso = opciones.enviarAviso ?? sendEmailVerification
-      const borrar = opciones.borrarUsuario ?? deleteUser
       const ajustes = { url: URL_CONFIRMAR_CORREO }
       auth.languageCode = IDIOMA_CORREO
       try {
@@ -235,19 +231,19 @@ export function crearServicioFirebase(auth: Auth, opciones: OpcionesServicio = {
         } else {
           await verificar(usuario, correo, ajustes)
         }
+        await usuario.reload()
+        const mapeado = mapearUsuario(usuario)
+        const correoEnCuenta = mapeado.correo?.toLowerCase() === correo.toLowerCase()
         return {
           tipo: "guardado",
           usuario: {
-            ...mapearUsuario(usuario),
+            ...mapeado,
             correo,
-            correoVerificado: yaEsEse && usuario.emailVerified,
+            correoVerificado: correoEnCuenta && mapeado.correoVerificado,
           },
         }
       } catch (error) {
-        if (esCorreoAjeno(error)) {
-          await borrar(usuario)
-          return { tipo: "ya-es-de-google" } satisfies ResultadoCorreo
-        }
+        if (esCorreoAjeno(error)) return { tipo: "en-uso" }
         throw error
       }
     },
@@ -295,8 +291,14 @@ export function crearServicioFirebase(auth: Auth, opciones: OpcionesServicio = {
       try {
         const credencial = PhoneAuthProvider.credential(verificacionId, codigo)
         const resultado = await linkWithCredential(usuario, credencial)
+        try {
+          await resultado.user.reload()
+        } catch {
+          // El vínculo ya quedó. Se muestra lo que tenga la sesión.
+        }
         return { tipo: "sesion", usuario: mapearUsuario(resultado.user) }
       } catch (error) {
+        if (esTelefonoYaEnUso(codigoDe(error))) return { tipo: "telefono-en-uso" }
         return resultadoDeErrorCodigo(error)
       }
     },

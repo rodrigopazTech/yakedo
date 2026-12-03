@@ -8,10 +8,11 @@ import iconoRegresar from "./activos/icono-regresar.svg"
 import iconoReloj from "./activos/icono-reloj.svg"
 import logoInverso from "./activos/logo-yakedo-inverso.svg"
 import logoYakedo from "./activos/logo-yakedo.svg"
-import { formatearNumero } from "./numero.ts"
+import { formatearNumero, formatearTelefonoVisible } from "./numero.ts"
 import { textoDeCierre, textoEntrasteCon } from "./sesion.ts"
 import {
   TEXTO_AVISO_PRIVACIDAD,
+  TEXTO_AGREGAR_DESPUES,
   TEXTO_AYUDA_CODIGO,
   TEXTO_AYUDA_NUMERO,
   TEXTO_AYUDA_NUMERO_PARCIAL,
@@ -23,6 +24,8 @@ import {
   TEXTO_CONFIRMA_BOTON,
   TEXTO_CONFIRMA_TITULO,
   TEXTO_CORREO_APOYO,
+  TEXTO_CORREO_EN_USO,
+  TEXTO_CORREO_EN_USO_TITULO,
   TEXTO_CORREO_BOTON,
   TEXTO_AGREGAR_CORREO,
   TEXTO_CORREO_ETIQUETA,
@@ -35,6 +38,7 @@ import {
   TEXTO_CUENTAS_DISTINTAS,
   TEXTO_CUENTAS_DISTINTAS_APOYO,
   TEXTO_ENTENDIDO,
+  TEXTO_FILA_TELEFONO,
   TEXTO_ENLACE_CORREO,
   TEXTO_ENVIANDO,
   TEXTO_ESLOGAN,
@@ -48,6 +52,8 @@ import {
   TEXTO_REENVIAR_CORREO,
   TEXTO_SEGUIR_CUENTA,
   TEXTO_SIN_RED,
+  TEXTO_TELEFONO_EN_USO,
+  TEXTO_TELEFONO_EN_USO_TITULO,
   TEXTO_SIN_RED_TITULO,
   TEXTO_TERMINOS,
   TEXTO_VINCULAR_APOYO,
@@ -121,6 +127,7 @@ function DialogoSobreAcceso({
   alCerrar,
   alContinuar,
   alCambiarCorreo,
+  alAgregarDespues,
   alReenviar,
   alTelefono,
 }: {
@@ -130,6 +137,7 @@ function DialogoSobreAcceso({
   alCerrar: () => void
   alContinuar: () => void
   alCambiarCorreo?: () => void
+  alAgregarDespues?: () => void
   alReenviar?: () => void
   alTelefono?: () => void
 }) {
@@ -153,6 +161,39 @@ function DialogoSobreAcceso({
         : dialogo.tipo === "coincide"
           ? TEXTO_MISMA_CUENTA_APOYO
           : TEXTO_CUENTAS_DISTINTAS_APOYO
+
+  if (dialogo.tipo === "correo-en-uso") {
+    return (
+      <div className="ajustes-velo" role="presentation">
+        <div className="dialogo-cierre" role="dialog" aria-modal="true" aria-labelledby="titulo-dialogo">
+          <h2 id="titulo-dialogo">{TEXTO_CORREO_EN_USO_TITULO}</h2>
+          <p className="dialogo-cuerpo">{TEXTO_CORREO_EN_USO}</p>
+          <div className="dialogo-acciones dialogo-acciones-columna">
+            <button className="boton-principal" type="button" onClick={alCambiarCorreo}>
+              {TEXTO_CAMBIAR_CORREO}
+            </button>
+            <button className="boton-secundario" type="button" onClick={alAgregarDespues}>
+              {TEXTO_AGREGAR_DESPUES}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (dialogo.tipo === "telefono-en-uso") {
+    return (
+      <div className="ajustes-velo" role="presentation">
+        <div className="dialogo-cierre" role="dialog" aria-modal="true" aria-labelledby="titulo-dialogo">
+          <h2 id="titulo-dialogo">{TEXTO_TELEFONO_EN_USO_TITULO}</h2>
+          <p className="dialogo-cuerpo">{TEXTO_TELEFONO_EN_USO}</p>
+          <button className="boton-principal" type="button" onClick={alCerrar}>
+            {TEXTO_ENTENDIDO}
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   if (dialogo.tipo === "correo-pendiente") {
     return (
@@ -478,6 +519,7 @@ export function PantallaCorreo({
   textoCierre,
   alCambiar,
   alGuardar,
+  alDespues,
   alCerrarDialogo,
   alContinuarCoincidencia,
   alCerrarSesion,
@@ -492,6 +534,7 @@ export function PantallaCorreo({
   textoCierre: string
   alCambiar: (valor: string) => void
   alGuardar: () => void
+  alDespues: () => void
   alCerrarDialogo: () => void
   alContinuarCoincidencia: () => void
   alCerrarSesion: () => void
@@ -531,10 +574,19 @@ export function PantallaCorreo({
         <button className="boton-principal" type="submit" disabled={ocupado}>
           {TEXTO_CORREO_BOTON}
         </button>
+        <button className="boton-secundario" type="button" onClick={alDespues} disabled={ocupado}>
+          {TEXTO_AGREGAR_DESPUES}
+        </button>
         <AvisoLegal />
       </form>
       {dialogo ? (
-        <DialogoSobreAcceso dialogo={dialogo} alCerrar={alCerrarDialogo} alContinuar={alContinuarCoincidencia} />
+        <DialogoSobreAcceso
+          dialogo={dialogo}
+          alCerrar={alCerrarDialogo}
+          alContinuar={alContinuarCoincidencia}
+          alCambiarCorreo={alCerrarDialogo}
+          alAgregarDespues={alDespues}
+        />
       ) : null}
       {pedirSalida ? (
         <DialogoCierreSesion
@@ -556,6 +608,7 @@ export function PantallaConfirmaCorreo({
   textoCierre,
   alConfirmar,
   alCambiar,
+  alDespues,
   alCerrarDialogo,
   alContinuarCoincidencia,
   alCerrarSesion,
@@ -569,6 +622,7 @@ export function PantallaConfirmaCorreo({
   textoCierre: string
   alConfirmar: () => void
   alCambiar: () => void
+  alDespues: () => void
   alCerrarDialogo: () => void
   alContinuarCoincidencia: () => void
   alCerrarSesion: () => void
@@ -587,6 +641,9 @@ export function PantallaConfirmaCorreo({
         <button className="boton-principal" type="button" onClick={alConfirmar} disabled={ocupado}>
           {TEXTO_CONFIRMA_BOTON}
         </button>
+        <button className="boton-secundario" type="button" onClick={alDespues} disabled={ocupado}>
+          {TEXTO_AGREGAR_DESPUES}
+        </button>
         <button className="boton-fantasma" type="button" onClick={alCambiar}>
           {TEXTO_CAMBIAR_CORREO}
         </button>
@@ -598,6 +655,7 @@ export function PantallaConfirmaCorreo({
           alCerrar={alCerrarDialogo}
           alContinuar={alContinuarCoincidencia}
           alCambiarCorreo={alCambiar}
+          alAgregarDespues={alDespues}
         />
       ) : null}
       {pedirSalida ? (
@@ -701,21 +759,24 @@ export function PantallaAjustes({
           ) : null}
           {avisoCuenta ? <p className="ajustes-bloqueo">{avisoCuenta}</p> : null}
           {hayCobroActivo ? <p className="ajustes-bloqueo">{TEXTO_CUENTA_BLOQUEADA}</p> : null}
-          <p className="ajustes-fila">
-            <span>{TEXTO_CORREO_ETIQUETA}</span>
-            <span className="ajustes-fila-lado">
-              {correoVisible ? <strong>{correoVisible}</strong> : null}
-            </span>
-          </p>
+          {correoVisible ? (
+            <p className="ajustes-fila">
+              <span>{TEXTO_CORREO_ETIQUETA}</span>
+              <strong>{correoVisible}</strong>
+            </p>
+          ) : (
+            <button className="ajustes-fila" type="button" onClick={alAgregarCorreo} disabled={ocupado}>
+              <span>{TEXTO_CORREO_ETIQUETA}</span>
+              <span className="ajustes-fila-lado">
+                <strong>{TEXTO_AGREGAR_CORREO}</strong>
+                <img src={iconoChevron} alt="" width={24} height={24} />
+              </span>
+            </button>
+          )}
           {correoPorConfirmar ? <p className="ajustes-bloqueo">{TEXTO_CORREO_POR_CONFIRMAR}</p> : null}
           {correoVisible && correoPorConfirmar ? (
             <button className="boton-secundario" type="button" onClick={alReenviarCorreo} disabled={ocupado}>
               {TEXTO_REENVIAR_CORREO}
-            </button>
-          ) : null}
-          {!correoVisible ? (
-            <button className="boton-principal" type="button" onClick={alAgregarCorreo} disabled={ocupado}>
-              {TEXTO_AGREGAR_CORREO}
             </button>
           ) : null}
           {avisoCorreo ? (
@@ -723,15 +784,24 @@ export function PantallaAjustes({
               {avisoCorreo}
             </p>
           ) : null}
+          {usuario.telefono ? (
+            <p className="ajustes-fila">
+              <span>{TEXTO_FILA_TELEFONO}</span>
+              <strong>{formatearTelefonoVisible(usuario.telefono)}</strong>
+            </p>
+          ) : (
+            <button className="ajustes-fila" type="button" onClick={alVincular}>
+              <span>{TEXTO_FILA_TELEFONO}</span>
+              <span className="ajustes-fila-lado">
+                <strong>{TEXTO_VINCULAR_NUMERO}</strong>
+                <img src={iconoChevron} alt="" width={24} height={24} />
+              </span>
+            </button>
+          )}
           <p className="ajustes-fila">
             <span>Entraste con</span>
             <strong>{entroCon}</strong>
           </p>
-          {!usuario.telefono ? (
-            <button className="boton-principal" type="button" onClick={alVincular}>
-              {TEXTO_VINCULAR_NUMERO}
-            </button>
-          ) : null}
         </section>
         <section className="ajustes-tarjeta" aria-label="Catálogo">
           <h2>Catálogo</h2>

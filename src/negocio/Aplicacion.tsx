@@ -52,6 +52,8 @@ export function Aplicacion({
   alAgregarCorreo,
   alReenviarCorreo,
   avisoCorreo,
+  abrirEnAjustes = false,
+  alRefrescarUsuario,
 }: {
   usuario: UsuarioSesion
   metodo: MetodoEntrada
@@ -68,6 +70,8 @@ export function Aplicacion({
   alAgregarCorreo: () => void
   alReenviarCorreo: (correo: string) => void
   avisoCorreo: string | null
+  abrirEnAjustes?: boolean
+  alRefrescarUsuario?: () => void
 }) {
   const firebase = useMemo(() => datosDeFirebase(), [])
   const servicio = useMemo<ServicioNegocio | null>(
@@ -96,6 +100,8 @@ export function Aplicacion({
   const [falloRevision, setFalloRevision] = useState(false)
   const ventaMontada = useRef(false)
   const llegada = useRef(false)
+  const preferirAjustes = useRef(abrirEnAjustes)
+  const refrescar = useRef(alRefrescarUsuario)
   const revision = useRef<"no" | "pendiente" | "hecha">("no")
   const previa = useRef<CuentaDocumento | null>(null)
   const actualId = cuenta?.actual?.bankAccountId
@@ -127,7 +133,13 @@ export function Aplicacion({
       } else if (!llegada.current || revision.current === "pendiente") {
         llegada.current = true
         revision.current = "hecha"
-        setVista(recibido.cuenta?.actual?.estado === "ACTIVE" ? "venta" : "estado")
+        setVista(
+          preferirAjustes.current
+            ? "ajustes"
+            : recibido.cuenta?.actual?.estado === "ACTIVE"
+              ? "venta"
+              : "estado",
+        )
       }
     })
   }, [usuario.uid, usuario.correo, metodo])
@@ -176,6 +188,15 @@ export function Aplicacion({
   }, [actualEstado, actualId, nuevaEstado, nuevaId, servicio])
 
   const vistaCorreo = vistaCorreoAjustes(usuario.correo, usuario.correoVerificado, correoPendiente)
+
+  useEffect(() => {
+    refrescar.current = alRefrescarUsuario
+  }, [alRefrescarUsuario])
+
+  useEffect(() => {
+    if (vista !== "ajustes") return
+    refrescar.current?.()
+  }, [vista, usuario.correo, usuario.telefono, usuario.correoVerificado])
 
   const dialogoSalida = confirmarCierre ? (
     <DialogoCierreSesion

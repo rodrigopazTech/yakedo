@@ -99,6 +99,20 @@ export const TEXTO_CORREO_POR_CONFIRMAR = "Pendiente de confirmar"
 
 export const TEXTO_AGREGAR_CORREO = "Agregar correo"
 
+export const TEXTO_AGREGAR_DESPUES = "Agregar después"
+
+export const TEXTO_CORREO_EN_USO_TITULO = "Ese correo ya está en uso"
+
+export const TEXTO_CORREO_EN_USO =
+  "Ya hay otra cuenta con ese correo. Escribe otro o agrégalo después."
+
+export const TEXTO_FILA_TELEFONO = "Teléfono"
+
+export const TEXTO_TELEFONO_EN_USO_TITULO = "Ese número ya está en uso"
+
+export const TEXTO_TELEFONO_EN_USO =
+  "Ya hay otra cuenta con ese número. Prueba con otro."
+
 export const TEXTO_REENVIADO = "Te volvimos a mandar el enlace."
 
 export const TEXTO_REVISION_CORREO = "No se pudo revisar el correo. Intenta otra vez."
