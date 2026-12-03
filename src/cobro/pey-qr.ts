@@ -1,6 +1,10 @@
+import { sanitizarConcepto } from "./concepto.ts"
+
 /**
  * Campos de Pey que este código supone. Falta confirmarlos con la key real:
- * - POST /codi/qr pide `amount` (pesos, no centavos), `expiration`, `bankAccountId` y `metadata`.
+ * - POST /codi/qr pide `amount` (pesos, no centavos), `expiration`, `bankAccountId`,
+ *   `metadata` y `concept`. El 3 dic 2026 se confirmó que Pey recorta `concept` a 40.
+ *   El texto se limpia en `concepto.ts` antes de enviarlo.
  * - La respuesta trae `qrString`. El id se lee de `id` y, si no viene, de `codiQrId`
  *   (el spike del 16 nov devolvió `id`; el del 17 nov nombra `codiQrId`).
  * - El webhook trae los campos en la raíz o en `data`: amount, codiQrId, bankAccountId,
@@ -21,6 +25,8 @@ export interface SolicitudQr {
   totalCentavos: number
   bankAccountId: string
   metadata: MetaCobro
+  /** Texto del cobro. Se sanitiza y recorta antes de salir. No es la nota del pedido. */
+  concept: string
 }
 
 export interface QrCreado {
@@ -57,11 +63,13 @@ export function cuerpoCrearQr(solicitud: SolicitudQr): {
   expiration: number
   bankAccountId: string
   metadata: MetaCobro
+  concept: string
 } {
   return {
     amount: pesosPey(solicitud.totalCentavos),
     expiration: EXPIRACION_QR,
     bankAccountId: solicitud.bankAccountId,
+    concept: sanitizarConcepto(solicitud.concept),
     metadata: {
       negocioId: solicitud.metadata.negocioId,
       pedidoId: solicitud.metadata.pedidoId,
