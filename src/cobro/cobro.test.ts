@@ -6,10 +6,12 @@ import { recibirEvento } from "../negocio/dominio/operaciones.ts"
 import { crearClientePey, PEY_BASE } from "../negocio/dominio/pey.ts"
 import { LISTA_INICIAL, fechaLista, lineaBancos, listaDe, textoNoSirven } from "./bancos.ts"
 import { pantallaAlCobrar, parteSiguiente } from "./division.ts"
+import { conceptoQr, conceptoQrDividido } from "./concepto.ts"
 import { crearCobroQr, unificarCobro, vencerReloj } from "./operaciones.ts"
 import { cuerpoCrearQr, leerPagoQr, leerQrCreado, leerQrConsultado, type PagoQr } from "./pey-qr.ts"
 import { debeEscuchar, desfaseReloj, restanteCobro, VIGENCIA_MS } from "./reloj.ts"
 import {
+  etiquetaQrParte,
   fraseQrActivo,
   primerAviso,
   subtituloQr,
@@ -102,14 +104,17 @@ describe("crear el QR", () => {
     const cuerpo = pey.llamadas[0]?.body as Record<string, unknown>
     expect(pey.llamadas[0]?.url).toBe("https://api.pey.mx/codi/qr")
     expect(pey.llamadas[0]?.method).toBe("POST")
-    expect(Object.keys(cuerpo).sort()).toEqual(["amount", "bankAccountId", "expiration", "metadata"])
+    expect(Object.keys(cuerpo).sort()).toEqual(["amount", "bankAccountId", "concept", "expiration", "metadata"])
     expect(cuerpo).toEqual(cuerpoCrearQr({
       totalCentavos: 12200,
       bankAccountId: "ba_ana",
       metadata: { negocioId: "ana", pedidoId: "p1", cobroId: listo.cobroId },
+      concept: conceptoQr(43),
     }))
     expect(cuerpo.expiration).toBe(360)
     expect(cuerpo.amount).toBe(122)
+    expect(cuerpo.concept).toBe("Yakedo T43")
+    expect(cuerpo.concept).not.toBeNull()
     expect(listo.qrString).toBe("cadena-qr")
     expect(listo.codiQrId).toBe("qr_1")
     expect(listo.venceEn - listo.creadoEn).toBe(VIGENCIA_MS)
@@ -148,7 +153,10 @@ describe("crear el QR", () => {
     expect(leido && parteSiguiente(leido)).toBe(1)
     const peyParte = peyQr({ cuerpo: { id: "qr_parte", qrString: "qr-parte" } })
     const primero = await crearCobroQr("ana", "p1", repo, peyParte.cliente, () => AHORA, 2)
-    expect((peyParte.llamadas[0]?.body as { amount: number }).amount).toBe(0.1)
+    const cuerpoParte = peyParte.llamadas[0]?.body as { amount: number; concept: string }
+    expect(cuerpoParte.amount).toBe(0.1)
+    expect(cuerpoParte.concept).toBe("Yakedo T9 QR3 de 3")
+    expect(cuerpoParte.concept).toBe(conceptoQrDividido(9, 2, 3))
     const otra = await crearCobroQr("ana", "p1", repo, peyParte.cliente, () => AHORA, 2)
     expect(otra.qrString).toBe(primero.qrString)
     expect(peyParte.llamadas).toHaveLength(1)
@@ -187,14 +195,49 @@ describe("crear el QR", () => {
     expect(repo.doc("negocios/ana/pedidos/p1")?.montos).toEqual([10, 20])
     const pey = peyQr({ cuerpo: { id: "qr_resto", qrString: "qr-resto" } })
     await crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA, 1)
-    expect((pey.llamadas[0]?.body as { amount: number }).amount).toBe(0.2)
+    const cuerpoResto = pey.llamadas[0]?.body as { amount: number; concept: string }
+    expect(cuerpoResto.amount).toBe(0.2)
+    expect(cuerpoResto.concept).toBe("Yakedo T9 QR2 de 2")
     await expect(crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA)).rejects.toThrow(/partes/)
     const entero = await unificarCobro("ana", "p0", repo, () => AHORA)
     expect(entero).toEqual({ restante: 30, montos: null, parte: 0 })
     expect(repo.doc("negocios/ana/pedidos/p0")?.montos).toBeUndefined()
     const peyTotal = peyQr({ cuerpo: { id: "qr_total", qrString: "qr-total" } })
     await crearCobroQr("ana", "p0", repo, peyTotal.cliente, () => AHORA)
-    expect((peyTotal.llamadas[0]?.body as { amount: number }).amount).toBe(0.3)
+    const cuerpoTotal = peyTotal.llamadas[0]?.body as { amount: number; concept: string }
+    expect(cuerpoTotal.amount).toBe(0.3)
+    expect(cuerpoTotal.concept).toBe("Yakedo T7")
+  })
+
+  it("no manda la nota del cobro libre como concept y no la pisa", async () => {
+    const repo = new MemoriaNegocio()
+    repo.sembrarPedido("ana", "p1", {
+      numero: 43,
+      estado: "Pendiente",
+      total: 8500,
+      concepto: "Abono de Don Pepe",
+      cobroActivoId: null,
+    })
+    await cuentaActiva(repo)
+    const pey = peyQr()
+    await crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA)
+    const cuerpo = pey.llamadas[0]?.body as { concept: string }
+    expect(cuerpo.concept).toBe("Yakedo T43")
+    expect(cuerpo.concept).not.toContain("Abono")
+    expect(cuerpo.concept).not.toContain("#")
+    expect(repo.doc("negocios/ana/pedidos/p1")?.concepto).toBe("Abono de Don Pepe")
+    const funcion = readFileSync(new URL("../../functions/src/index.ts", import.meta.url), "utf8")
+    const bloque = funcion.slice(funcion.indexOf("export const crearCobroQr"), funcion.indexOf("export const unificarCobro"))
+    expect(bloque).toContain("datos.parte")
+    expect(bloque).not.toContain("concept")
+    const operaciones = readFileSync(new URL("./operaciones.ts", import.meta.url), "utf8")
+    expect(operaciones).not.toContain("pedido.concepto")
+    expect(cuerpoCrearQr({
+      totalCentavos: 100,
+      bankAccountId: "ba",
+      metadata: { negocioId: "n", pedidoId: "p", cobroId: "c" },
+      concept: "Código #0043",
+    }).concept).toBe("Codigo 0043")
   })
 
   it("no cobra con CoDi si la cuenta no está ACTIVE", async () => {
@@ -380,6 +423,10 @@ describe("pantallas", () => {
     expect(qr.indicacion).toContain("La cámara del celular no lee este código.")
     expect(qr.cuenta).toContain("6:00 para pagar")
     expect(qr.advertencia).toContain("no se puede anular")
+    expect(etiquetaQrParte(1, 3)).toBe("QR 2 de 3")
+    expect(etiquetaQrParte(0, 3)).toBe("QR 1 de 3")
+    const mosaico = readFileSync(new URL("./cuenta-dividida.tsx", import.meta.url), "utf8")
+    expect(mosaico).toContain("etiquetaQrParte")
     expect(subtituloQr(43, 4, true, AHORA)).toContain("el mismo QR de las")
     expect(subtituloQr(45, 0, false, AHORA, "Cobro libre · Abono de Don Pepe")).toBe("Ticket #0045 · Cobro libre · Abono de Don Pepe")
     expect(vistaQr({

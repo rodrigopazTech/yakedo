@@ -4,6 +4,7 @@ import { crearClientePey } from "../negocio/dominio/pey.ts"
 import { cuerpoCrearQr, leerPaginaPagosQr, TOPE_PAGINAS_QR } from "./pey-qr.ts"
 import {
   asegurarQrFijo,
+  CONCEPTO_QR_FIJO,
   consultarPagosQrFijo,
   esNumeroProvisional,
   faltaSincronizar,
@@ -27,6 +28,7 @@ function memoriaQr() {
   let cuenta: string | null = "ba_1"
   let qr: QrFijoGuardado | null = null
   let llamadas = 0
+  let concept: string | null = null
   const almacen: AlmacenQrFijo = {
     async bankAccountActivo() {
       return cuenta
@@ -45,12 +47,14 @@ function memoriaQr() {
     },
     qr: () => qr,
     pey: {
-      async crearQr() {
+      async crearQr(solicitud: { concept: string }) {
         llamadas += 1
+        concept = solicitud.concept
         return { codiQrId: `qr_${llamadas}`, qrString: `cadena-${llamadas}` }
       },
     },
     llamadas: () => llamadas,
+    concept: () => concept,
   }
 }
 
@@ -75,23 +79,28 @@ describe("QR fijo", () => {
     const primero = await asegurarQrFijo("ana", memoria.almacen, memoria.pey, () => AHORA)
     const segundo = await asegurarQrFijo("ana", memoria.almacen, memoria.pey, () => AHORA + 1000)
     expect(memoria.llamadas()).toBe(1)
+    expect(memoria.concept()).toBe("Yakedo QR fijo")
     expect(segundo).toEqual(primero)
+    expect(CONCEPTO_QR_FIJO).toBe("Yakedo QR fijo")
     expect(cuerpoCrearQr({
       totalCentavos: 0,
       bankAccountId: "ba_1",
       fijo: true,
+      concept: CONCEPTO_QR_FIJO,
       metadata: { negocioId: "ana", pedidoId: "", cobroId: "" },
     })).toEqual({
       amount: 0,
       expiration: 0,
       bankAccountId: "ba_1",
+      concept: "Yakedo QR fijo",
       metadata: { negocioId: "ana", pedidoId: "", cobroId: "" },
     })
     expect(Object.keys(cuerpoCrearQr({
       totalCentavos: 12200,
       bankAccountId: "ba_1",
+      concept: "Yakedo T43",
       metadata: { negocioId: "ana", pedidoId: "p1", cobroId: "c1" },
-    })).sort()).toEqual(["amount", "bankAccountId", "expiration", "metadata"])
+    })).sort()).toEqual(["amount", "bankAccountId", "concept", "expiration", "metadata"])
   })
 
   it("crea otro QR si cambia la cuenta y no llama a Pey sin cuenta activa", async () => {

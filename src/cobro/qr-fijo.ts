@@ -109,6 +109,9 @@ function texto(valor: unknown): string | null {
   return typeof valor === "string" && valor.trim() ? valor.trim() : null
 }
 
+/** Concepto del QR de respaldo. Letras, números y espacios, dentro del tope de 40. */
+export const CONCEPTO_QR_FIJO = "Yakedo QR fijo"
+
 export async function asegurarQrFijo(
   uid: string,
   almacen: AlmacenQrFijo,
@@ -129,6 +132,7 @@ export async function asegurarQrFijo(
       totalCentavos: 0,
       bankAccountId,
       fijo: true,
+      concept: CONCEPTO_QR_FIJO,
       metadata: { negocioId: uid, pedidoId: "", cobroId: "" },
     })
   } catch (error) {

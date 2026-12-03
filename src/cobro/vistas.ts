@@ -12,6 +12,11 @@ export const TEXTO_QUE_BANCOS = "¿Qué bancos sirven?"
 export const TEXTO_VER_TICKET = "Ver ticket"
 export const TEXTO_DEVUELVE = "Devuélvelo desde la app de tu banco."
 
+/** Número de cada QR en la cuenta dividida. Pendiente de que Rodrigo lo apruebe. */
+export function etiquetaQrParte(indice: number, total: number): string {
+  return `QR ${indice + 1} de ${total}`
+}
+
 export function subtituloQr(numero: number, piezas: number, mismo: boolean, creadoEn: number, detalle?: string | null): string {
   if (mismo) return `Ticket ${formatoNumero(numero)} · el mismo QR de las ${horaMexico(creadoEn)}`
   if (detalle) return `Ticket ${formatoNumero(numero)} · ${detalle}`

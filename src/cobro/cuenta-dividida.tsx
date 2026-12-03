@@ -8,7 +8,7 @@ import regresar from "../acceso/activos/icono-regresar.svg"
 import { indicesPagados, MAX_PARTES, repartoIgual, repartoValido, type PartePagada } from "./division.ts"
 import { QrCoDi } from "./qr-imagen.tsx"
 import { LISTA_INICIAL, lineaBancos } from "./bancos.ts"
-import { TEXTO_INDICACION } from "./vistas.ts"
+import { TEXTO_INDICACION, etiquetaQrParte } from "./vistas.ts"
 import type { QrListo } from "./operaciones.ts"
 
 function Encabezado({ titulo, detalle, volver, alAjustes }: { titulo: string; detalle: string; volver: () => void; alAjustes?: () => void }) {
@@ -360,6 +360,7 @@ export function PagoDividido({
               const estado = pagado ? "pagado" : generando ? "generando" : visible ? "activo" : "bloqueado"
               return (
                 <article className="div-qr" data-estado={estado} style={{ width: medida.tarjeta }} key={indice}>
+                  <span className="div-qr-parte">{etiquetaQrParte(indice, montos.length)}</span>
                   <b>{pesosFijos(monto)}</b>
                   {pagado ? (
                     <div className="div-qr-pagado" style={{ width: medida.qr, height: medida.qr }}>
