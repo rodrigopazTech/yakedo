@@ -20,6 +20,7 @@ import { MAXIMO_LIBRE_CENTAVOS, limitarNombre, type CobroLeido, type EstadoPedid
 export interface CategoriaGuardada {
   id: string
   nombre: string
+  tieneFoto: boolean
 }
 
 export interface ProductoGuardado {
@@ -78,7 +79,7 @@ export async function leerCatalogo(db: Firestore, uid: string): Promise<{ catego
     getDocs(collection(raiz, "productos")),
   ])
   const categorias = categoriasSnap.docs
-    .map((item) => ({ id: item.id, nombre: texto(item.data().nombre) }))
+    .map((item) => ({ id: item.id, nombre: texto(item.data().nombre), tieneFoto: item.data().tieneFoto === true }))
     .filter((item) => item.nombre.length > 0)
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
   const productos = productosSnap.docs
@@ -108,6 +109,28 @@ export async function crearCategoria(db: Firestore, uid: string, nombre: string)
 
 export async function renombrarCategoria(db: Firestore, uid: string, id: string, nombre: string): Promise<void> {
   await updateDoc(doc(negocio(db, uid), "categorias", id), { nombre: nombre.trim() })
+}
+
+export async function marcarFotoCategoria(db: Firestore, uid: string, id: string): Promise<void> {
+  await updateDoc(doc(negocio(db, uid), "categorias", id), { tieneFoto: true })
+}
+
+export function rutaFotoCategoria(uid: string, categoriaId: string): string {
+  return `negocios/${uid}/categorias/${categoriaId}/foto`
+}
+
+export async function subirFotoCategoria(storage: FirebaseStorage, uid: string, categoriaId: string, archivo: Blob): Promise<string> {
+  const ruta = ref(storage, rutaFotoCategoria(uid, categoriaId))
+  await uploadBytes(ruta, archivo, { contentType: "image/jpeg" })
+  return getDownloadURL(ruta)
+}
+
+export async function leerFotoCategoria(storage: FirebaseStorage, uid: string, categoriaId: string): Promise<string | null> {
+  try {
+    return await getDownloadURL(ref(storage, rutaFotoCategoria(uid, categoriaId)))
+  } catch {
+    return null
+  }
 }
 
 export async function borrarCategoria(db: Firestore, uid: string, id: string): Promise<void> {

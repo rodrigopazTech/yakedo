@@ -25,6 +25,8 @@ export function peticionToken(token: string): { token: string; returnSecureToken
   return { token, returnSecureToken: true }
 }
 
+export const IDIOMA_CORREO = "es-419"
+
 export function peticionCambioCorreo(idToken: string, correo: string): {
   requestType: "VERIFY_AND_CHANGE_EMAIL"
   idToken: string
@@ -39,18 +41,43 @@ export function peticionCambioCorreo(idToken: string, correo: string): {
   }
 }
 
+export function peticionVerificacion(idToken: string): {
+  requestType: "VERIFY_EMAIL"
+  idToken: string
+  continueUrl: string
+} {
+  return {
+    requestType: "VERIFY_EMAIL",
+    idToken,
+    continueUrl: URL_CONTINUAR_CORREO,
+  }
+}
+
+export function encabezadosCorreo(): Record<string, string> {
+  return { "content-type": "application/json", "x-firebase-locale": IDIOMA_CORREO }
+}
+
+/** Un 200 vacío no prueba que Firebase haya mandado el correo. */
+export function envioTrajoCorreo(cuerpo: unknown, correo: string): boolean {
+  if (!cuerpo || typeof cuerpo !== "object" || !("email" in cuerpo)) return false
+  return typeof cuerpo.email === "string" && cuerpo.email.toLowerCase() === correo.toLowerCase()
+}
+
 export async function enviarVerificacionCambio(opciones: {
   uid: string
   correo: string
   apiKey: string
   fetch: FetchMinimo
   crearToken: (uid: string) => Promise<string>
+  /** null: la cuenta todavía no tiene correo y hay que usar VERIFY_EMAIL. */
+  correoActual?: string | null
+  verificado?: boolean
 }): Promise<void> {
   if (!opciones.apiKey) throw new Error("sin-api-key")
   const token = await opciones.crearToken(opciones.uid)
   const sesion = await opciones.fetch(`${IDENTIDAD}signInWithCustomToken?key=${encodeURIComponent(opciones.apiKey)}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: encabezadosCorreo(),
     body: JSON.stringify(peticionToken(token)),
   })
   if (!sesion.ok) throw new Error("no-se-pudo-reenviar")
@@ -60,10 +87,17 @@ export async function enviarVerificacionCambio(opciones: {
       ? cuerpo.idToken
       : ""
   if (!idToken) throw new Error("no-se-pudo-reenviar")
+  const actual = opciones.correoActual
+  const mismo = typeof actual === "string" && actual.toLowerCase() === opciones.correo.toLowerCase()
+  const verificar = actual === null || actual === "" || (mismo && opciones.verificado !== true)
+  const peticion = verificar ? peticionVerificacion(idToken) : peticionCambioCorreo(idToken, opciones.correo)
   const envio = await opciones.fetch(`${IDENTIDAD}sendOobCode?key=${encodeURIComponent(opciones.apiKey)}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(peticionCambioCorreo(idToken, opciones.correo)),
+    headers: encabezadosCorreo(),
+    body: JSON.stringify(peticion),
   })
   if (!envio.ok) throw new Error("no-se-pudo-reenviar")
+  if (verificar && !envioTrajoCorreo(await envio.json(), opciones.correo)) {
+    throw new Error("no-se-pudo-reenviar")
+  }
 }

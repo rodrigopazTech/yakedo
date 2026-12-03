@@ -4,6 +4,7 @@ import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/
 import { defineString } from "firebase-functions/params"
 import {
   correoPendienteUtil,
+  debePonerCorreoEnLaCuenta,
   decidirCorreoGoogle,
   idCorreoPendiente,
   normalizarCorreoPendiente,
@@ -29,6 +30,22 @@ function correoDe(request: CallableRequest<unknown>): string {
   return normalizarCorreoPendiente(texto(datos.correo))
 }
 
+function codigo(error: unknown): string {
+  if (typeof error === "object" && error && "code" in error && typeof error.code === "string") return error.code
+  return ""
+}
+
+/** true si otra cuenta ya tiene ese correo. Se consulta antes de escribir el pendiente. */
+async function correoAjeno(correo: string, uid: string): Promise<boolean> {
+  try {
+    const otro = await getAuth().getUserByEmail(correo)
+    return otro.uid !== uid
+  } catch (error) {
+    if (codigo(error) === "auth/user-not-found") return false
+    throw error
+  }
+}
+
 export const anotarCorreoPendiente = onCall(async (request) => {
   const uid = uidDe(request)
   const correo = correoDe(request)
@@ -37,8 +54,23 @@ export const anotarCorreoPendiente = onCall(async (request) => {
   if (typeof telefono !== "string" || !telefono) {
     throw new HttpsError("failed-precondition", "Entra con tu teléfono para guardar el correo.")
   }
-  const ref = getFirestore().doc(`correosPendientes/${await idCorreoPendiente(correo)}`)
-  await getFirestore().runTransaction(async (tx) => {
+  if (await correoAjeno(correo, uid)) {
+    throw new HttpsError("already-exists", "Ese correo ya es de otra cuenta.")
+  }
+  const cuenta = await getAuth().getUser(uid)
+  if (debePonerCorreoEnLaCuenta(cuenta.email, cuenta.emailVerified, correo)) {
+    try {
+      await getAuth().updateUser(uid, { email: correo, emailVerified: false })
+    } catch (error) {
+      if (codigo(error) === "auth/email-already-exists") {
+        throw new HttpsError("already-exists", "Ese correo ya es de otra cuenta.")
+      }
+      throw error
+    }
+  }
+  const db = getFirestore()
+  const ref = db.doc(`correosPendientes/${await idCorreoPendiente(correo)}`)
+  await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref)
     if (snap.exists && snap.get("uid") !== uid) {
       throw new HttpsError("already-exists", "Ese correo ya está pendiente en otra cuenta.")
@@ -46,7 +78,10 @@ export const anotarCorreoPendiente = onCall(async (request) => {
     const ahora = Date.now()
     tx.set(ref, { uid, correo, creadoEn: ahora, ultimoEnvioEn: ahora })
   })
-  return { ok: true }
+  await db.doc(`usuarios/${uid}`).set({ correoPendiente: correo }, { merge: true })
+  // Cambiar el correo vence el token con el que entró. El cliente entra de nuevo con este.
+  const token = await getAuth().createCustomToken(uid)
+  return { ok: true, token }
 })
 
 export const revisarCorreoGoogle = onCall(async (request) => {
@@ -87,10 +122,22 @@ export const reenviarCorreoPendiente = onCall(async (request) => {
   if (!snap.exists || typeof snap.get("uid") !== "string") return { ok: false }
   const ultimo = snap.get("ultimoEnvioEn")
   if (typeof ultimo === "number" && Date.now() - ultimo < ESPERA_REENVIO_MS) return { ok: true }
+  const uid = String(snap.get("uid"))
   try {
+    const cuenta = await getAuth().getUser(uid)
+    if ((cuenta.email ?? "").toLowerCase() === correo && cuenta.emailVerified) return { ok: true }
+    let actual = cuenta.email ?? null
+    let verificado = cuenta.emailVerified
+    if (debePonerCorreoEnLaCuenta(actual, verificado, correo)) {
+      await getAuth().updateUser(uid, { email: correo, emailVerified: false })
+      actual = correo
+      verificado = false
+    }
     await enviarVerificacionCambio({
-      uid: String(snap.get("uid")),
+      uid,
       correo,
+      correoActual: actual,
+      verificado,
       apiKey: webApiKey.value(),
       fetch: globalThis.fetch,
       crearToken: (id) => getAuth().createCustomToken(id),

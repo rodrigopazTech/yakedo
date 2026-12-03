@@ -24,7 +24,9 @@ import {
   TEXTO_CONFIRMA_TITULO,
   TEXTO_CORREO_APOYO,
   TEXTO_CORREO_BOTON,
+  TEXTO_AGREGAR_CORREO,
   TEXTO_CORREO_ETIQUETA,
+  TEXTO_CORREO_POR_CONFIRMAR,
   TEXTO_CORREO_PENDIENTE,
   TEXTO_CORREO_PENDIENTE_TITULO,
   TEXTO_CORREO_TITULO,
@@ -42,6 +44,7 @@ import {
   TEXTO_MISMA_CUENTA,
   TEXTO_MISMA_CUENTA_APOYO,
   TEXTO_REENVIAR,
+  TEXTO_REENVIADO,
   TEXTO_REENVIAR_CORREO,
   TEXTO_SEGUIR_CUENTA,
   TEXTO_SIN_RED,
@@ -629,6 +632,11 @@ export function PantallaAjustes({
   cuentaCobro,
   cuentaNueva,
   avisoCuenta,
+  correoVisible,
+  correoPorConfirmar,
+  avisoCorreo,
+  alAgregarCorreo,
+  alReenviarCorreo,
 }: {
   usuario: UsuarioSesion
   metodo: MetodoEntrada
@@ -649,6 +657,11 @@ export function PantallaAjustes({
   cuentaCobro?: string | null
   cuentaNueva?: string | null
   avisoCuenta?: string | null
+  correoVisible?: string | null
+  correoPorConfirmar?: boolean
+  avisoCorreo?: string | null
+  alAgregarCorreo?: () => void
+  alReenviarCorreo?: () => void
 }) {
   const entroCon = textoEntrasteCon(usuario, metodo)
 
@@ -688,6 +701,28 @@ export function PantallaAjustes({
           ) : null}
           {avisoCuenta ? <p className="ajustes-bloqueo">{avisoCuenta}</p> : null}
           {hayCobroActivo ? <p className="ajustes-bloqueo">{TEXTO_CUENTA_BLOQUEADA}</p> : null}
+          <p className="ajustes-fila">
+            <span>{TEXTO_CORREO_ETIQUETA}</span>
+            <span className="ajustes-fila-lado">
+              {correoVisible ? <strong>{correoVisible}</strong> : null}
+            </span>
+          </p>
+          {correoPorConfirmar ? <p className="ajustes-bloqueo">{TEXTO_CORREO_POR_CONFIRMAR}</p> : null}
+          {correoVisible && correoPorConfirmar ? (
+            <button className="boton-secundario" type="button" onClick={alReenviarCorreo} disabled={ocupado}>
+              {TEXTO_REENVIAR_CORREO}
+            </button>
+          ) : null}
+          {!correoVisible ? (
+            <button className="boton-principal" type="button" onClick={alAgregarCorreo} disabled={ocupado}>
+              {TEXTO_AGREGAR_CORREO}
+            </button>
+          ) : null}
+          {avisoCorreo ? (
+            <p className={avisoCorreo === TEXTO_REENVIADO ? "ajustes-bloqueo" : "acceso-error"} role="status">
+              {avisoCorreo}
+            </p>
+          ) : null}
           <p className="ajustes-fila">
             <span>Entraste con</span>
             <strong>{entroCon}</strong>

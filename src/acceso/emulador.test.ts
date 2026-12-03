@@ -104,8 +104,9 @@ async function confirmarAviso(correo: string): Promise<void> {
 
 /**
  * El emulador no manda VERIFY_AND_CHANGE_EMAIL si la cuenta de teléfono
- * todavía no tiene correo. En producción sí se puede, con la protección
- * de enumeración activada.
+ * todavía no tiene correo. En producción, con la protección de enumeración,
+ * la llamada también resuelve y no manda nada. Estas pruebas le ponen un
+ * correo antes, que es el caso en el que el enlace sí sale.
  */
 async function correoPrevioEnEmulador(): Promise<void> {
   const usuario = auth.currentUser

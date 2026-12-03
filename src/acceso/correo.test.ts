@@ -9,18 +9,21 @@ const fuente = readFileSync(new URL("./servicio-firebase.ts", import.meta.url), 
 const acceso = readFileSync(new URL("./usar-acceso.ts", import.meta.url), "utf8")
 const pantallas = readFileSync(new URL("./pantallas.tsx", import.meta.url), "utf8")
 
-function usuarioFirebase(): User {
-  return {
+function usuarioFirebase(email: string | null = null): User & { email: string | null } {
+  const usuario = {
     uid: "uid-1",
-    email: null,
+    email,
     emailVerified: false,
     phoneNumber: "+525512345678",
     providerData: [{ providerId: "phone" }],
-  } as User
+    reload: async () => undefined,
+    getIdToken: async () => "token",
+  }
+  return usuario as User & { email: string | null }
 }
 
 function authCon(usuario: User | null): Auth {
-  return { currentUser: usuario } as Auth
+  return { currentUser: usuario, languageCode: null } as Auth
 }
 
 function errorCon(codigo: string): Error {
@@ -28,21 +31,44 @@ function errorCon(codigo: string): Error {
 }
 
 describe("confirmar correo con enlace", () => {
-  it("usa verifyBeforeUpdateEmail hacia yakedo-pos y deja el correo pendiente", async () => {
-    const ajustes: ActionCodeSettings[] = []
+  it("no da por enviado el enlace si la cuenta de teléfono sigue sin correo", async () => {
+    let verificaciones = 0
     const servicio = crearServicioFirebase(authCon(usuarioFirebase()), {
-      verificarCorreo: async (_usuario, correo, ajustesEnviados) => {
-        expect(correo).toBe("ana@comercio.mx")
-        ajustes.push(ajustesEnviados)
+      verificarCorreo: async () => {
+        verificaciones += 1
+      },
+    })
+
+    await expect(servicio.guardarCorreo("ana@comercio.mx")).rejects.toMatchObject({
+      code: "auth/operation-not-allowed",
+    })
+    expect(verificaciones).toBe(0)
+    expect(fuente).toContain("verifyBeforeUpdateEmail")
+    expect(fuente).not.toContain("updateEmail")
+    expect(fuente).toContain('auth.languageCode = IDIOMA_CORREO')
+    expect(URL_CONFIRMAR_CORREO).toBe("https://yakedo-pos.web.app/")
+  })
+
+  it("manda el aviso cuando anotar ya puso el correo, y no antes", async () => {
+    const usuario = usuarioFirebase()
+    const orden: string[] = []
+    const servicio = crearServicioFirebase(authCon(usuario), {
+      anotarCorreoPendiente: async (correo) => {
+        orden.push(`anotar:${correo}`)
+        usuario.email = correo
+      },
+      enviarAviso: async (_usuario, ajustes) => {
+        orden.push("aviso")
+        expect(ajustes).toEqual({ url: "https://yakedo-pos.web.app/" })
+      },
+      verificarCorreo: async () => {
+        orden.push("cambiar")
       },
     })
 
     const resultado = await servicio.guardarCorreo("ana@comercio.mx")
 
-    expect(fuente).toContain("verifyBeforeUpdateEmail")
-    expect(fuente).not.toContain("updateEmail")
-    expect(ajustes).toEqual([{ url: "https://yakedo-pos.web.app/" }])
-    expect(URL_CONFIRMAR_CORREO).toBe("https://yakedo-pos.web.app/")
+    expect(orden).toEqual(["anotar:ana@comercio.mx", "aviso"])
     expect(resultado).toEqual({
       tipo: "guardado",
       usuario: {
@@ -55,9 +81,24 @@ describe("confirmar correo con enlace", () => {
     })
   })
 
+  it("usa verifyBeforeUpdateEmail si la cuenta ya tiene otro correo", async () => {
+    const ajustes: ActionCodeSettings[] = []
+    const servicio = crearServicioFirebase(authCon(usuarioFirebase("previo@comercio.mx")), {
+      verificarCorreo: async (_usuario, correo, ajustesEnviados) => {
+        expect(correo).toBe("ana@comercio.mx")
+        ajustes.push(ajustesEnviados)
+      },
+    })
+
+    const resultado = await servicio.guardarCorreo("ana@comercio.mx")
+
+    expect(ajustes).toEqual([{ url: "https://yakedo-pos.web.app/" }])
+    expect(resultado.tipo).toBe("guardado")
+  })
+
   it("sigue borrando la sesión si el correo ya es de otra cuenta", async () => {
     let borrados = 0
-    const servicio = crearServicioFirebase(authCon(usuarioFirebase()), {
+    const servicio = crearServicioFirebase(authCon(usuarioFirebase("previo@comercio.mx")), {
       verificarCorreo: async () => {
         throw errorCon("auth/email-already-in-use")
       },
@@ -68,7 +109,7 @@ describe("confirmar correo con enlace", () => {
 
     await expect(servicio.guardarCorreo("ana@comercio.mx")).resolves.toEqual({ tipo: "ya-es-de-google" })
     expect(borrados).toBe(1)
-    expect(fuente).toContain('codigoDe(error) === "auth/email-already-in-use"')
+    expect(fuente).toContain('codigo === "auth/email-already-in-use"')
   })
 
   it("no trata operation-not-allowed como falta de internet", async () => {
@@ -92,34 +133,80 @@ describe("confirmar correo con enlace", () => {
     expect(TEXTO_FALLO_CORREO).not.toBe(TEXTO_FALLO_VERIFICACION)
   })
 
-  it("anota el correo pendiente después de mandar el enlace", async () => {
+  it("anota el correo antes de decir que el enlace salió", async () => {
+    const usuario = usuarioFirebase()
     const anotados: string[] = []
-    const servicio = crearServicioFirebase(authCon(usuarioFirebase()), {
-      verificarCorreo: async () => undefined,
+    let avisos = 0
+    const servicio = crearServicioFirebase(authCon(usuario), {
       anotarCorreoPendiente: async (correo) => {
         anotados.push(correo)
+        usuario.email = correo
+      },
+      enviarAviso: async () => {
+        avisos += 1
       },
     })
 
     await servicio.guardarCorreo("ana@comercio.mx")
 
     expect(anotados).toEqual(["ana@comercio.mx"])
+    expect(avisos).toBe(1)
   })
 
-  it("no anota el correo si ya es de otra cuenta", async () => {
-    let anotados = 0
-    const servicio = crearServicioFirebase(authCon(usuarioFirebase()), {
-      verificarCorreo: async () => {
-        throw errorCon("auth/email-already-in-use")
-      },
-      borrarUsuario: async () => undefined,
+  it("entra con el token nuevo antes de mandar el aviso", async () => {
+    const usuario = usuarioFirebase()
+    const orden: string[] = []
+    const servicio = crearServicioFirebase(authCon(usuario), {
       anotarCorreoPendiente: async () => {
-        anotados += 1
+        orden.push("anotar")
+        return "token-nuevo"
+      },
+      entrarConToken: async (token) => {
+        orden.push(token)
+        usuario.email = "ana@comercio.mx"
+      },
+      enviarAviso: async () => {
+        orden.push("aviso")
+      },
+      verificarCorreo: async () => {
+        orden.push("verificar")
+      },
+    })
+
+    await servicio.guardarCorreo("ana@comercio.mx")
+    expect(orden).toEqual(["anotar", "token-nuevo", "aviso"])
+    expect(acceso).toContain('tipo: "enlace-correo"')
+    const llamada = acceso.indexOf("guardarCorreoEscrito(servicio, valor)")
+    const dialogo = acceso.indexOf('tipo: "enlace-correo"')
+    expect(llamada).toBeGreaterThan(-1)
+    expect(dialogo).toBeGreaterThan(llamada)
+  })
+
+  it("no deja entrar si anotar dice que el correo es de otra cuenta", async () => {
+    let borrados = 0
+    let avisos = 0
+    const servicio = crearServicioFirebase(authCon(usuarioFirebase()), {
+      anotarCorreoPendiente: async () => {
+        throw errorCon("functions/already-exists")
+      },
+      enviarAviso: async () => {
+        avisos += 1
+      },
+      borrarUsuario: async () => {
+        borrados += 1
       },
     })
 
     await expect(servicio.guardarCorreo("ana@comercio.mx")).resolves.toEqual({ tipo: "ya-es-de-google" })
-    expect(anotados).toBe(0)
+    expect(borrados).toBe(1)
+    expect(avisos).toBe(0)
+  })
+
+  it("recarga al usuario al volver y no esconde el fallo de reenviar", () => {
+    expect(fuente).toContain("usuario.reload()")
+    expect(acceso).toContain("reenviarAvisoCorreo(correo)")
+    expect(acceso).toContain("TEXTO_REENVIO_FALLO")
+    expect(acceso).toContain('visibilitychange')
   })
 
   it("deja reintentar el correo y ofrece salir sin guardar el diálogo", () => {

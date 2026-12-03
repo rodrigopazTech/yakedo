@@ -28,6 +28,8 @@ import {
   TEXTO_FALLO_ENVIO,
   TEXTO_FALLO_VERIFICACION,
   TEXTO_REENVIO_FALLO,
+  TEXTO_REENVIADO,
+  TEXTO_SIN_RED,
 } from "./textos.ts"
 import type { DialogoAcceso, MetodoEntrada, ServicioAuth, UsuarioSesion } from "./tipos.ts"
 
@@ -83,6 +85,9 @@ export interface VistaAcceso {
   reenviarPendiente: () => void
   entrarConTelefono: () => void
   correoPendienteEnOtraCuenta: (correo: string) => void
+  pedirCorreo: () => void
+  reenviarCorreoAjustes: (correo: string) => void
+  avisoCorreo: string | null
 }
 
 function almacenDelNavegador(): AlmacenClave | null {
@@ -110,6 +115,7 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
   const [ocupado, setOcupado] = useState(false)
   const [pedirSalida, setPedirSalida] = useState(false)
   const [avisoReenvio, setAvisoReenvio] = useState<string | null>(null)
+  const [avisoCorreo, setAvisoCorreo] = useState<string | null>(null)
   const [reloj, setReloj] = useState(() => Date.now())
 
   useEffect(() => {
@@ -135,6 +141,33 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
       }
       setPaso({ nombre: "dentro", confirmarCierre: false })
     })
+  }, [servicio])
+
+  useEffect(() => {
+    if (!servicio) return
+    let vivo = true
+    const recargar = () => {
+      void servicio.recargarUsuario().then((entrante) => {
+        if (!vivo || !entrante) return
+        setUsuario(entrante)
+        if (!entrante.correoVerificado) return
+        setPaso((actual) =>
+          actual.nombre === "correo" || actual.nombre === "confirma-correo"
+            ? { nombre: "dentro", confirmarCierre: false }
+            : actual,
+        )
+      })
+    }
+    const alVisible = () => {
+      if (document.visibilityState === "visible") recargar()
+    }
+    window.addEventListener("focus", recargar)
+    document.addEventListener("visibilitychange", alVisible)
+    return () => {
+      vivo = false
+      window.removeEventListener("focus", recargar)
+      document.removeEventListener("visibilitychange", alVisible)
+    }
   }, [servicio])
 
   useEffect(() => {
@@ -380,6 +413,11 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
             setDialogo({ tipo: "coincide", correo: valor })
             return
           }
+          if (resultado.usuario.correoVerificado) {
+            setUsuario(resultado.usuario)
+            setPaso({ nombre: "dentro", confirmarCierre: false })
+            return
+          }
           setEntradaPendiente(resultado.usuario)
           setDialogo({ tipo: "enlace-correo" })
         })
@@ -430,7 +468,12 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
     reenviarAviso() {
       if (!servicio || ocupado) return
       setOcupado(true)
-      void servicio.reenviarAvisoCorreo().finally(() => setOcupado(false))
+      void servicio
+        .reenviarAvisoCorreo()
+        .catch((error: unknown) => {
+          setDialogo({ tipo: esFalloDeRed(error) ? "sin-red" : "fallo-correo" })
+        })
+        .finally(() => setOcupado(false))
     },
     yaConfirmeAviso() {
       if (!servicio || ocupado) return
@@ -515,6 +558,24 @@ export function useAcceso(servicio: ServicioAuth | null, hayCobroActivo: boolean
       setAvisoReenvio(null)
       setPaso({ nombre: "numero", digitos: "", error: null, vinculando: false })
     },
+    pedirCorreo() {
+      setAvisoCorreo(null)
+      setDialogo(null)
+      setPaso({ nombre: "correo", valor: "", error: null })
+    },
+    reenviarCorreoAjustes(correo: string) {
+      if (!servicio || ocupado || !correo) return
+      setOcupado(true)
+      setAvisoCorreo(null)
+      void servicio
+        .reenviarAvisoCorreo(correo)
+        .then(() => setAvisoCorreo(TEXTO_REENVIADO))
+        .catch((error: unknown) => {
+          setAvisoCorreo(esFalloDeRed(error) ? TEXTO_SIN_RED : TEXTO_REENVIO_FALLO)
+        })
+        .finally(() => setOcupado(false))
+    },
+    avisoCorreo,
     correoPendienteEnOtraCuenta(correo: string) {
       borrarMetodoEntrada(almacenDelNavegador())
       setUsuario(null)
