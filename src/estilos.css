@@ -1239,6 +1239,12 @@ button.ajustes-fila {
   cursor: pointer;
 }
 
+.n-banner-aviso {
+  cursor: default;
+  align-items: flex-start;
+  padding: 12px 24px;
+}
+
 .n-banner strong,
 .n-aviso-cuenta button {
   margin-left: auto;
@@ -1247,6 +1253,86 @@ button.ajustes-fila {
   color: var(--color-marca);
   font-weight: 600;
   cursor: pointer;
+}
+
+.n-locales {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 24px 0;
+}
+
+.n-locales p {
+  margin: 0;
+  width: 100%;
+}
+
+.n-locales button,
+.qr-fijo-acciones button {
+  min-height: 44px;
+}
+
+.n-sync {
+  margin: 8px 24px 0;
+}
+
+.n-qr-falta,
+.qr-fijo-caja p {
+  margin: 0;
+  color: var(--color-tinta-suave);
+}
+
+.qr-fijo-caja,
+.qr-fijo-acciones,
+.n-sin-red {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.qr-fijo-acciones {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.n-sin-red {
+  padding: 24px;
+}
+
+.ajustes-interruptor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ajustes-tarjeta h3 {
+  margin: 8px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .qr-para-imprimir,
+  .qr-para-imprimir * {
+    visibility: visible;
+  }
+
+  .qr-para-imprimir {
+    position: absolute;
+    left: 16px;
+    top: 16px;
+  }
 }
 
 .n-chips {

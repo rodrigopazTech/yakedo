@@ -1,6 +1,7 @@
 import { FieldValue, getFirestore, Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore"
 import { indicesPagados } from "../../src/cobro/division.ts"
 import type { PartePagada } from "../../src/cobro/division.ts"
+import { ligarPagoQrFijo, leerQrGuardado, type PagoParaLigar, type QrFijoGuardado } from "../../src/cobro/qr-fijo.ts"
 import { aplicarPago, type Registro, type TxCobro } from "../../src/cobro/resolucion.ts"
 import type { CobroGuardado, CobroNuevo, PedidoParaCobro } from "../../src/cobro/modelo.ts"
 import type { PagoQr } from "../../src/cobro/pey-qr.ts"
@@ -293,6 +294,57 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
     },
     async resolverPagoQr(webhookId: string, pago: PagoQr, ahora: number) {
       return db.runTransaction(async (tx) => aplicarPago(txDe(db, tx), webhookId, pago, ahora))
+    },
+  }
+}
+
+/** QR fijo y ligues. La llave de Pey no se escribe aquí. */
+export function operacionesQrFijo(db: Firestore = getFirestore()) {
+  const repo = almacenFirestore(db)
+  return {
+    bankAccountActivo: (uid: string) => repo.bankAccountActivo(uid),
+    async leerQrFijo(uid: string): Promise<QrFijoGuardado | null> {
+      const snap = await db.doc(`negocios/${uid}/qrFijo/actual`).get()
+      if (!snap.exists) return null
+      return leerQrGuardado({ ...snap.data(), creadoEn: millis(snap.get("creadoEn")) })
+    },
+    async guardarQrFijo(uid: string, qr: QrFijoGuardado): Promise<void> {
+      const limpio = leerQrGuardado(qr)
+      if (!limpio) return
+      await db.doc(`negocios/${uid}/qrFijo/actual`).set({
+        bankAccountId: limpio.bankAccountId,
+        codiQrId: limpio.codiQrId,
+        qrString: limpio.qrString,
+        creadoEn: Timestamp.fromMillis(limpio.creadoEn),
+      })
+    },
+    async listarSinAsignar(codiQrId: string): Promise<PagoParaLigar[]> {
+      const snap = await db.collection("pagosSinAsignar").where("codiQrId", "==", codiQrId).get()
+      return snap.docs.map((item) => ({
+        id: item.id,
+        amountCentavos: typeof item.get("amountCentavos") === "number" ? item.get("amountCentavos") : 0,
+        datePaid: millis(item.get("datePaid")),
+        transactionId: typeof item.get("transactionId") === "string" ? item.get("transactionId") : null,
+        pedidoId: typeof item.get("pedidoId") === "string" ? item.get("pedidoId") : null,
+        numero: typeof item.get("numero") === "number" ? item.get("numero") : null,
+      }))
+    },
+    resolverPagoQr: (webhookId: string, pago: PagoQr, ahora: number) => repo.resolverPagoQr(webhookId, pago, ahora),
+    ligar(
+      uid: string,
+      pagoId: string,
+      pedidoId: string,
+      ahora: number,
+      qr: { codiQrId: string; qrString: string },
+    ) {
+      return db.runTransaction((tx) => ligarPagoQrFijo(txDe(db, tx), {
+        uid,
+        pagoId,
+        pedidoId,
+        ahora,
+        codiQrId: qr.codiQrId,
+        qrString: qr.qrString,
+      }))
     },
   }
 }

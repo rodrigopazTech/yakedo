@@ -15,6 +15,7 @@ import {
 } from "firebase/firestore"
 import { getDownloadURL, ref, uploadBytes, type FirebaseStorage } from "firebase/storage"
 import type { PartePagada } from "../cobro/division.ts"
+import { esNumeroProvisional } from "../cobro/qr-fijo.ts"
 import { MAXIMO_LIBRE_CENTAVOS, limitarNombre, type CobroLeido, type EstadoPedido, type MetodoPago, type PagoLeido, type PedidoLeido } from "./dominio.ts"
 
 export interface CategoriaGuardada {
@@ -196,7 +197,18 @@ export async function leerFoto(storage: FirebaseStorage, uid: string, productoId
   }
 }
 
-export async function crearPedido(db: Firestore, uid: string, items: ItemNuevo[], montos?: number[]): Promise<{ id: string; numero: number }> {
+export interface MarcaSinRed {
+  numeroProvisional: string
+  creadoEn: number
+}
+
+function marcaProvisional(marca?: MarcaSinRed | null): { creadoEn: Timestamp; numeroProvisional?: string } {
+  if (!marca || !esNumeroProvisional(marca.numeroProvisional)) return { creadoEn: Timestamp.now() }
+  const creadoEn = Number.isFinite(marca.creadoEn) ? Timestamp.fromMillis(marca.creadoEn) : Timestamp.now()
+  return { creadoEn, numeroProvisional: marca.numeroProvisional }
+}
+
+export async function crearPedido(db: Firestore, uid: string, items: ItemNuevo[], montos?: number[], marca?: MarcaSinRed | null): Promise<{ id: string; numero: number }> {
   const total = items.reduce((suma, item) => suma + item.precioCentavos * item.cantidad, 0)
   const contador = doc(negocio(db, uid), "contadores", "pedidos")
   const pedido = doc(collection(negocio(db, uid), "pedidos"))
@@ -218,7 +230,7 @@ export async function crearPedido(db: Firestore, uid: string, items: ItemNuevo[]
       })),
       total,
       estado: "Pendiente",
-      creadoEn: Timestamp.now(),
+      ...marcaProvisional(marca),
       pagadoEn: null,
       canceladoEn: null,
       metodo: null,
@@ -236,6 +248,7 @@ export async function crearPedidoLibre(
   totalCentavos: number,
   concepto: string | null,
   montos?: number[],
+  marca?: MarcaSinRed | null,
 ): Promise<{ id: string; numero: number } | null> {
   const total = Math.trunc(totalCentavos)
   if (total <= 0 || total > MAXIMO_LIBRE_CENTAVOS) return null
@@ -256,7 +269,7 @@ export async function crearPedidoLibre(
       items: [],
       total,
       estado: "Pendiente",
-      creadoEn: Timestamp.now(),
+      ...marcaProvisional(marca),
       pagadoEn: null,
       canceladoEn: null,
       metodo: null,
@@ -384,6 +397,7 @@ export function pedidoDesdeDatos(id: string, datos: Record<string, unknown>, cob
     efectivo: efectivoLeido,
     cobroActivoId: typeof datos.cobroActivoId === "string" ? datos.cobroActivoId : null,
     cobros,
+    numeroProvisional: typeof datos.numeroProvisional === "string" ? datos.numeroProvisional : null,
   }
 }
 

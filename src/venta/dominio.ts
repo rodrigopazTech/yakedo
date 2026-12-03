@@ -43,7 +43,7 @@ export const TEXTO_CANCELAR_APOYO = "Sale de Pendientes. No se puede deshacer."
 export const TEXTO_SI_CANCELAR = "Sí, cancelar pedido"
 export const TEXTO_VOLVER = "Volver"
 export const TEXTO_INTERNET = "Se necesita internet"
-export const TEXTO_INTERNET_APOYO = "Para vender y cobrar, este dispositivo tiene que estar conectado."
+export const TEXTO_INTERNET_APOYO = "Para guardar el catálogo, este dispositivo tiene que estar conectado. Vender sin internet sí se puede."
 export const TEXTO_ENTENDIDO = "Entendido"
 export const TEXTO_REVISION = "Cuenta en revisión: cobra en efectivo por ahora."
 export const TEXTO_FOTO = "Foto opcional"
@@ -331,6 +331,8 @@ export interface PedidoLeido extends CuentaDividida {
   efectivo: { recibido: number; cambio: number } | null
   cobroActivoId: string | null
   cobros: CobroLeido[]
+  /** Número de la tablet cuando la venta se hizo sin internet. */
+  numeroProvisional?: string | null
 }
 
 export type EstadoVisible = "pendiente" | "cobrando" | "vencido" | "pagado" | "cancelado"

@@ -695,6 +695,7 @@ export function PantallaAjustes({
   avisoCorreo,
   alAgregarCorreo,
   alReenviarCorreo,
+  complemento,
 }: {
   usuario: UsuarioSesion
   metodo: MetodoEntrada
@@ -720,6 +721,7 @@ export function PantallaAjustes({
   avisoCorreo?: string | null
   alAgregarCorreo?: () => void
   alReenviarCorreo?: () => void
+  complemento?: ReactNode
 }) {
   const entroCon = textoEntrasteCon(usuario, metodo)
 
@@ -803,6 +805,7 @@ export function PantallaAjustes({
             <strong>{entroCon}</strong>
           </p>
         </section>
+        {complemento}
         <section className="ajustes-tarjeta" aria-label="Catálogo">
           <h2>Catálogo</h2>
           <p>{TEXTO_CATALOGO_APOYO}</p>

@@ -2,7 +2,7 @@ import { DividirMonto, PagoDividido, TicketConsolidado } from "../cobro/cuenta-d
 import dividir from "../cobro/activos/dividir.svg"
 import type { PlanUnificado, QrListo } from "../cobro/operaciones.ts"
 import { pantallaAlCobrar } from "../cobro/division.ts"
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { doc, getDoc, onSnapshot, type Firestore } from "firebase/firestore"
 import { httpsCallable, type Functions } from "firebase/functions"
 import type { FirebaseStorage } from "firebase/storage"
@@ -20,6 +20,35 @@ import {
 } from "../cobro/pantallas.tsx"
 import { debeEscuchar, desfaseReloj, restanteCobro } from "../cobro/reloj.ts"
 import { primerAviso } from "../cobro/vistas.ts"
+import {
+  EVENTO_QR,
+  guardarVentasLocales,
+  leerPrefijo,
+  leerQrLocal,
+  leerVentasLocales,
+  tomarConsecutivo,
+} from "../cobro/almacen-tablet.ts"
+import { BloqueQrFijo, HojaLigarPagos, PantallaSinRed } from "../cobro/pantalla-sin-internet.tsx"
+import {
+  faltaSincronizar,
+  qrVigente,
+  sincronizarCola,
+  ventaLocalNueva,
+  type PagoParaLigar,
+  type VentaLocal,
+} from "../cobro/qr-fijo.ts"
+import {
+  TEXTO_EFECTIVO_ANOTADO,
+  TEXTO_EFECTIVO_ANOTADO_APOYO,
+  TEXTO_FALLO_LIGUE,
+  TEXTO_FALLO_SYNC,
+  TEXTO_NO_CONFIRMA,
+  TEXTO_PROVISIONAL,
+  TEXTO_VENTAS_GUARDADAS,
+  TEXTO_VENTAS_LOCALES,
+  TEXTO_YA_LIGADO,
+} from "../cobro/textos.ts"
+import { useModoSinInternet } from "../cobro/usar-sin-internet.ts"
 import logo from "../acceso/activos/logo-yakedo.svg"
 import marca from "../acceso/activos/icono-yakedo.svg"
 import iconoRegresar from "../acceso/activos/icono-regresar.svg"
@@ -140,7 +169,7 @@ import {
 } from "./repositorio.ts"
 
 type Motivo = "primera" | "tramite" | null
-type Vista = "dividir" | "partes" | "venta" | "editar" | "producto" | "cobrar" | "efectivo" | "yaquedo" | "historial" | "qr" | "vencido" | "libre"
+type Vista = "dividir" | "partes" | "venta" | "editar" | "producto" | "cobrar" | "efectivo" | "yaquedo" | "historial" | "qr" | "vencido" | "libre" | "sin-red"
 
 interface CobroPantalla {
   pedidoId: string
@@ -159,6 +188,26 @@ interface AvisoPago {
   monto: number
   pedidoId: string
   id: string
+}
+
+function pedidoDeLocal(venta: VentaLocal): PedidoLeido {
+  return {
+    id: venta.idLocal,
+    numero: venta.numeroOficial ?? 0,
+    numeroProvisional: venta.numeroProvisional,
+    tipo: venta.tipo,
+    concepto: venta.concepto,
+    items: venta.items,
+    total: venta.total,
+    estado: "Pendiente",
+    creadoEn: venta.creadoEn,
+    pagadoEn: null,
+    canceladoEn: null,
+    metodo: null,
+    efectivo: null,
+    cobroActivoId: null,
+    cobros: [],
+  }
 }
 
 const CLAVE_RELOJ = "yakedo-reloj"
@@ -212,10 +261,6 @@ function formaVacia(categoriaId: string | null): Forma {
   }
 }
 
-function enLinea(): boolean {
-  return typeof navigator === "undefined" || navigator.onLine
-}
-
 export function Nucleo({
   uid,
   nombre,
@@ -228,6 +273,7 @@ export function Nucleo({
   alEdicionAbierta,
   alAjustes,
   alEstado,
+  bankAccountId,
 }: {
   uid: string
   nombre: string
@@ -240,6 +286,7 @@ export function Nucleo({
   alEdicionAbierta: () => void
   alAjustes: () => void
   alEstado: () => void
+  bankAccountId?: string | null
 }) {
   const [vista, setVista] = useState<Vista>("venta")
   const [categorias, setCategorias] = useState<CategoriaGuardada[]>([])
@@ -290,11 +337,23 @@ export function Nucleo({
   const [falloQr, setFalloQr] = useState(false)
   const [creandoQr, setCreandoQr] = useState(false)
   const [avisoPago, setAvisoPago] = useState<AvisoPago | null>(null)
+  const [ventaLocal, setVentaLocal] = useState<VentaLocal | null>(null)
+  const [colaLocal, setColaLocal] = useState<VentaLocal[]>(() => leerVentasLocales(uid))
+  const [qrLocal, setQrLocal] = useState(() => leerQrLocal(uid))
+  const [cierreLocal, setCierreLocal] = useState(false)
+  const [hojaPagos, setHojaPagos] = useState(false)
+  const [pagosQr, setPagosQr] = useState<PagoParaLigar[]>([])
+  const [consultaOk, setConsultaOk] = useState(true)
+  const [ligando, setLigando] = useState(false)
+  const [avisoSync, setAvisoSync] = useState<string | null>(null)
+  const { enLinea, sinInternet } = useModoSinInternet()
   const vistos = useRef(new Set<string>())
   const consultado = useRef<string | null>(null)
   const crearQr = useMemo(() => httpsCallable(functions, "crearCobroQr"), [functions])
   const vencerQr = useMemo(() => httpsCallable(functions, "vencerCobro"), [functions])
   const unificarPlan = useMemo(() => httpsCallable(functions, "unificarCobro"), [functions])
+  const listarPagos = useMemo(() => httpsCallable(functions, "listarPagosQrFijo"), [functions])
+  const ligarPago = useMemo(() => httpsCallable(functions, "ligarPagoQrFijo"), [functions])
   const creandoPedido = useRef(false)
   const [unificando, setUnificando] = useState(false)
   const [divisionLibre, setDivisionLibre] = useState(false)
@@ -427,10 +486,8 @@ export function Nucleo({
       const aviso = primerAviso(lista, vistos.current)
       if (aviso) setAvisoPago(aviso)
     })
-    const alCaer = () => setInternet(true)
-    window.addEventListener("offline", alCaer)
     const soltarPendientes = escucharPendientes(db, uid, setPendientesVivos)
-    return () => { vigente = false; soltarPendientes(); window.removeEventListener("offline", alCaer) }
+    return () => { vigente = false; soltarPendientes() }
     // La carga inicial baja el catálogo al abrir la venta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid])
@@ -442,12 +499,117 @@ export function Nucleo({
   }, [pedirEdicion, alEdicionAbierta])
 
   useEffect(() => {
+    const refrescar = () => setQrLocal(leerQrLocal(uid))
+    window.addEventListener(EVENTO_QR, refrescar)
+    return () => window.removeEventListener(EVENTO_QR, refrescar)
+  }, [uid])
+
+  const vistaActual = useRef(vista)
+  vistaActual.current = vista
+  useEffect(() => {
+    if (!sinInternet) return
+    setInternet(false)
+    const actual = vistaActual.current
+    if (actual === "editar" || actual === "producto" || actual === "historial" || actual === "sin-red" || actual === "efectivo" || actual === "yaquedo") return
+    setVista("venta")
+  }, [sinInternet])
+
+  const sincronizando = useRef(false)
+  const sinInternetPrevio = useRef(sinInternet)
+
+  async function refrescarPagos(mostrar: boolean) {
+    try {
+      const resultado = await listarPagos({})
+      const datos = resultado.data as { pagos?: PagoParaLigar[]; consultaOk?: boolean }
+      const pagos = Array.isArray(datos.pagos) ? datos.pagos : []
+      setPagosQr(pagos)
+      setConsultaOk(datos.consultaOk !== false)
+      if (mostrar && pagos.some((pago) => !pago.pedidoId)) setHojaPagos(true)
+    } catch {
+      // Sin la consulta no inventamos pagos.
+    }
+  }
+
+  async function sincronizarVentas(mostrarPagos: boolean) {
+    if (sincronizando.current || !enLinea) return
+    const pendientes = leerVentasLocales(uid).some(faltaSincronizar)
+    if (!pendientes) {
+      if (mostrarPagos) await refrescarPagos(true)
+      return
+    }
+    sincronizando.current = true
+    setError(null)
+    try {
+      let subidas = 0
+      await sincronizarCola(leerVentasLocales(uid), {
+        subir: async (venta) => {
+          const marca = { numeroProvisional: venta.numeroProvisional, creadoEn: venta.creadoEn }
+          const creado = venta.tipo === "libre"
+            ? await crearPedidoLibre(db, uid, venta.total, venta.concepto, undefined, marca)
+            : await crearPedido(db, uid, venta.items, undefined, marca)
+          if (!creado) throw new Error("venta")
+          subidas += 1
+          return creado
+        },
+        cobrar: async (venta) => {
+          if (!venta.pedidoId || !venta.efectivo) return
+          await cobrarEfectivo(db, uid, venta.pedidoId, venta.efectivo.recibido)
+        },
+        guardar: (siguiente) => {
+          guardarVentasLocales(uid, siguiente)
+          setColaLocal(siguiente)
+        },
+      })
+      await recargarPedidos()
+      if (subidas > 0) {
+        setAvisoSync(TEXTO_VENTAS_GUARDADAS)
+        window.setTimeout(() => setAvisoSync((actual) => (actual === TEXTO_VENTAS_GUARDADAS ? null : actual)), 6000)
+      }
+      await refrescarPagos(mostrarPagos)
+    } catch {
+      setError(TEXTO_FALLO_SYNC)
+    } finally {
+      sincronizando.current = false
+    }
+  }
+
+  useEffect(() => {
+    const estaba = sinInternetPrevio.current
+    sinInternetPrevio.current = sinInternet
+    if (sinInternet || !enLinea) return
+    if (estaba || leerVentasLocales(uid).some(faltaSincronizar)) void sincronizarVentas(true)
+    // Sincroniza al volver la red o al abrir si quedó cola.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sinInternet, enLinea, uid])
+
+  async function ligarSeleccionado(pagoId: string, pedidoId: string) {
+    if (ligando) return
+    setLigando(true)
+    setError(null)
+    try {
+      const resultado = await ligarPago({ pagoId, pedidoId })
+      const datos = resultado.data as { resultado?: string }
+      if (datos.resultado === "ya-aplicado" || datos.resultado === "repetido") setAvisoSync(TEXTO_YA_LIGADO)
+      else if (datos.resultado !== "ligado") setError(TEXTO_FALLO_LIGUE)
+      await recargarPedidos()
+      await refrescarPagos(true)
+    } catch {
+      setError(TEXTO_FALLO_LIGUE)
+    } finally {
+      setLigando(false)
+    }
+  }
+
+  useEffect(() => {
     if (vista !== "yaquedo") return
     setSegundos(5)
     const id = window.setInterval(() => {
       setSegundos((valor) => (valor <= 1 ? 0 : valor - 1))
     }, 1000)
-    const cierre = window.setTimeout(() => setVista("venta"), 5000)
+    const cierre = window.setTimeout(() => {
+      setCierreLocal(false)
+      setVista("venta")
+    }, 5000)
     return () => {
       window.clearInterval(id)
       window.clearTimeout(cierre)
@@ -504,10 +666,31 @@ export function Nucleo({
   }, [vista, cobroUi])
 
   function exigirLinea(): boolean {
-    if (enLinea()) return true
+    if (enLinea) return true
     setInternet(true)
     return false
   }
+
+  function registrarLocal(tipo: "venta" | "libre", concepto: string | null, items: LineaTicket[], total: number): VentaLocal | null {
+    const venta = ventaLocalNueva({
+      prefijo: leerPrefijo(),
+      consecutivo: tomarConsecutivo(uid),
+      tipo,
+      concepto,
+      items,
+      total,
+      creadoEn: Date.now(),
+    })
+    if (!venta) return null
+    const siguiente = [...leerVentasLocales(uid).filter((item) => item.idLocal !== venta.idLocal), venta]
+    guardarVentasLocales(uid, siguiente)
+    setColaLocal(siguiente)
+    setVentaLocal(venta)
+    setCierreLocal(false)
+    return venta
+  }
+
+  const qrEnPantalla = qrVigente(qrLocal, bankAccountId)
 
   const pendientes = pendientesVivos ?? pedidos.filter((pedido) => pedido.estado === "Pendiente")
   const ticket = vistaTicket(lineas, productos.length > 0)
@@ -535,7 +718,16 @@ export function Nucleo({
   }
 
   async function cobrar(montos?: number[]) {
-    if (!exigirLinea() || lineas.length === 0 || creandoPedido.current) return
+    if (lineas.length === 0 || creandoPedido.current) return
+    if (!montos && sinInternet) {
+      const venta = registrarLocal("venta", null, lineas, lineas.reduce((suma, linea) => suma + linea.precioCentavos * linea.cantidad, 0))
+      if (!venta) return
+      setLineas([])
+      setError(null)
+      setVista("sin-red")
+      return
+    }
+    if (!exigirLinea()) return
     if (!montos && pedidoCobro && mismoContenido(pedidoCobro, lineas)) {
       setError(null)
       setVista("cobrar")
@@ -577,6 +769,15 @@ export function Nucleo({
   }
 
   function abrirCobro(pedido: PedidoLeido) {
+    if (sinInternet) {
+      cobroMeta.current = pedido.tipo === "libre" ? { tipo: "libre", apartados: piezas(lineas) } : { tipo: "venta", apartados: 0 }
+      setPedidoCobro(pedido)
+      setVentaLocal(null)
+      setPanel(false)
+      setError(null)
+      setVista("sin-red")
+      return
+    }
     cobroMeta.current = pedido.tipo === "libre" ? { tipo: "libre", apartados: piezas(lineas) } : { tipo: "venta", apartados: 0 }
     setError(null)
     const destino = pantallaAlCobrar(pedido, Date.now())
@@ -605,6 +806,23 @@ export function Nucleo({
   }
 
   async function confirmarEfectivo() {
+    if (ventaLocal && !ventaLocal.pedidoId) {
+      if (!pedidoCobro) return
+      const resultadoLocal = cambioEfectivo(ventaLocal.total, recibido)
+      if (!resultadoLocal.alcanza) return
+      const actualizada: VentaLocal = {
+        ...ventaLocal,
+        efectivo: { recibido, cambio: resultadoLocal.cambio },
+      }
+      const siguiente = leerVentasLocales(uid).map((item) => item.idLocal === actualizada.idLocal ? actualizada : item)
+      guardarVentasLocales(uid, siguiente)
+      setColaLocal(siguiente)
+      setVentaLocal(actualizada)
+      setCierreLocal(true)
+      setPedidoCobro({ ...pedidoCobro, estado: "Pagado", metodo: "efectivo", pagadoEn: Date.now(), efectivo: actualizada.efectivo })
+      setVista("yaquedo")
+      return
+    }
     if (!pedidoCobro || !exigirLinea()) return
     const resultado = await cobrarEfectivo(db, uid, pedidoCobro.id, recibido)
     if (resultado === "ya-pagado") {
@@ -639,7 +857,16 @@ export function Nucleo({
 
   async function confirmarLibre() {
     const datos = datosCobroLibre(libreTexto, libreConcepto)
-    if (!datos || !exigirLinea()) return
+    if (!datos) return
+    if (sinInternet) {
+      const venta = registrarLocal("libre", datos.concepto, [], datos.total)
+      if (!venta) return
+      cobroMeta.current = { tipo: "libre", apartados: piezas(lineas) }
+      setError(null)
+      setVista("sin-red")
+      return
+    }
+    if (!exigirLinea()) return
     cobroMeta.current = { tipo: "libre", apartados: piezas(lineas) }
     try {
       const creado = await crearPedidoLibre(db, uid, datos.total, datos.concepto)
@@ -742,6 +969,11 @@ export function Nucleo({
   }
 
   async function elegirCodi() {
+    if (sinInternet) {
+      setError(null)
+      setVista("sin-red")
+      return
+    }
     if (!pedidoCobro || !exigirLinea() || motivo !== null || creandoQr) return
     setError(null)
     setFalloQr(false)
@@ -937,6 +1169,22 @@ export function Nucleo({
                 <Icono nombre="ajustes" tamano={24} />
               </button>
             </header>
+            {sinInternet ? (
+              <div className="n-banner n-banner-aviso" role="status">
+                <span>{TEXTO_NO_CONFIRMA}</span>
+              </div>
+            ) : null}
+            {avisoSync ? <p className="n-libre-listo n-sync">{avisoSync}</p> : null}
+            {sinInternet && colaLocal.some(faltaSincronizar) ? (
+              <div className="n-locales">
+                <p>{TEXTO_VENTAS_LOCALES}</p>
+                {colaLocal.filter(faltaSincronizar).map((venta) => (
+                  <button key={venta.idLocal} type="button" onClick={() => { setVentaLocal(venta); setVista("sin-red") }}>
+                    {venta.numeroProvisional} · {pesos(venta.total)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {avisoRevision ? (
               <button className="n-banner" type="button" onClick={alEstado}>
                 <Icono nombre="reloj" tamano={20} />
@@ -999,8 +1247,9 @@ export function Nucleo({
             alVaciar={() => { setLineas([]); setAvisoLibre(null) }}
             alCantidad={(id, delta) => setLineas((actuales) => cambiarCantidad(actuales, id, delta))}
             alCobrar={() => void cobrar()}
-            alDividir={motivo === null && ticket.total >= 2 ? () => { setDivisionLibre(false); setVista("dividir") } : undefined}
+            alDividir={motivo === null && ticket.total >= 2 && !sinInternet ? () => { setDivisionLibre(false); setVista("dividir") } : undefined}
             alLibre={abrirLibre}
+            extra={sinInternet ? <BloqueQrFijo qr={qrEnPantalla} tamano={180} nombre={nombre} /> : null}
           />
           {panel ? (
             <div className="n-velo">
@@ -1254,7 +1503,7 @@ export function Nucleo({
               <button className="boton-principal" type="button" disabled={!vistaLibre.puedeCobrar} onClick={() => void confirmarLibre()}>
                 {vistaLibre.cobrar}
               </button>
-              <button className="boton-secundario n-libre-dividir" type="button" disabled={!vistaLibre.puedeDividir} onClick={() => { setDivisionLibre(true); setVista("dividir") }}>
+              <button className="boton-secundario n-libre-dividir" type="button" disabled={!vistaLibre.puedeDividir || sinInternet} onClick={() => { setDivisionLibre(true); setVista("dividir") }}>
                 Dividir cuenta
               </button>
               <p className="n-libre-despues">{vistaLibre.despues}</p>
@@ -1316,7 +1565,7 @@ export function Nucleo({
               </button>
               <div>
                 <h1>Cobro en efectivo</h1>
-                <p>Ticket {formatoNumero(pedidoCobro.numero)} · Total {pesosFijos(pedidoCobro.total)}</p>
+                <p>Ticket {pedidoCobro.numeroProvisional ?? formatoNumero(pedidoCobro.numero)} · Total {pesosFijos(pedidoCobro.total)}</p>
               </div>
             </header>
             <h2>¿Cuánto te dio el cliente?</h2>
@@ -1349,6 +1598,36 @@ export function Nucleo({
             </button>
           </aside>
         </main>
+      ) : null}
+
+      {vista === "sin-red" && (ventaLocal || pedidoCobro) ? (
+        <PantallaSinRed
+          numero={ventaLocal?.numeroProvisional ?? (pedidoCobro ? formatoNumero(pedidoCobro.numero) : "")}
+          totalCentavos={ventaLocal?.total ?? pedidoCobro?.total ?? 0}
+          detalle={
+            (ventaLocal ?? pedidoCobro)?.tipo === "libre"
+              ? etiquetaLibre((ventaLocal ?? pedidoCobro)?.concepto)
+              : null
+          }
+          qr={qrEnPantalla}
+          nombre={nombre}
+          puedeQuitar={Boolean(ventaLocal && !ventaLocal.pedidoId && !ventaLocal.efectivo)}
+          alRegresar={() => setVista("venta")}
+          alEfectivo={() => {
+            if (ventaLocal) setPedidoCobro(pedidoDeLocal(ventaLocal))
+            setRecibido(0)
+            setTeclas("")
+            setVista("efectivo")
+          }}
+          alQuitar={() => {
+            if (!ventaLocal) return
+            const siguiente = leerVentasLocales(uid).filter((item) => item.idLocal !== ventaLocal.idLocal)
+            guardarVentasLocales(uid, siguiente)
+            setColaLocal(siguiente)
+            setVentaLocal(null)
+            setVista("venta")
+          }}
+        />
       ) : null}
 
       {vista === "qr" && cobroUi && pedidoCobro ? (
@@ -1388,10 +1667,10 @@ export function Nucleo({
       {vista === "yaquedo" && pedidoCobro ? (
         <main className="n-yaquedo">
           <img className="n-yaquedo-marca" src={marca} alt="" width={128} height={128} />
-          <h1>{TEXTO_YA_QUEDO}</h1>
+          <h1>{cierreLocal ? TEXTO_EFECTIVO_ANOTADO : TEXTO_YA_QUEDO}</h1>
           <p className="n-monto-grande">{pesosFijos(pedidoCobro.total)}</p>
-          <p className="n-yaquedo-detalle">{TEXTO_DETALLE_COBRO}</p>
-          <button className="boton-principal" type="button" onClick={() => setVista("venta")}>
+          {cierreLocal ? <p className="n-yaquedo-detalle">{TEXTO_EFECTIVO_ANOTADO_APOYO}</p> : <p className="n-yaquedo-detalle">{TEXTO_DETALLE_COBRO}</p>}
+          <button className="boton-principal" type="button" onClick={() => { setCierreLocal(false); setVista("venta") }}>
             <Icono nombre="mas" tamano={26} />
             {TEXTO_NUEVA_VENTA}
           </button>
@@ -1447,6 +1726,7 @@ export function Nucleo({
                     <span>
                       <strong>Ticket {formatoNumero(pedido.numero)}</strong>
                       <small>{resumenItems(pedido, Date.now())}</small>
+                      {pedido.numeroProvisional ? <small>{TEXTO_PROVISIONAL} {pedido.numeroProvisional}</small> : null}
                       {notaPagoOtroDia(pedido) ? <small>{notaPagoOtroDia(pedido)}</small> : null}
                     </span>
                     <em>{pedido.metodo === "codi" ? "CoDi" : pedido.metodo === "efectivo" ? "Efectivo" : ""}</em>
@@ -1603,6 +1883,18 @@ export function Nucleo({
           setAvisoPago(null)
         }} />
       ) : null}
+      {hojaPagos ? (
+        <HojaLigarPagos
+          pagos={pagosQr}
+          consultaOk={consultaOk}
+          pendientes={pedidos
+            .filter((pedido) => pedido.estado === "Pendiente" && !pedido.montos)
+            .map((pedido) => ({ id: pedido.id, numero: pedido.numero, total: pedido.total }))}
+          ocupado={ligando}
+          alCerrar={() => setHojaPagos(false)}
+          alLigar={(pagoId, pedidoId) => void ligarSeleccionado(pagoId, pedidoId)}
+        />
+      ) : null}
       {error ? <p className="n-error-flotante">{error}</p> : null}
     </div>
   )
@@ -1627,6 +1919,7 @@ function Ticket({
   alCantidad,
   alCobrar,
   alLibre, alDividir,
+  extra,
 }: {
   lineas: LineaTicket[]
   ticket: ReturnType<typeof vistaTicket>
@@ -1637,6 +1930,7 @@ function Ticket({
   alCobrar: () => void
   alDividir?: () => void
   alLibre: () => void
+  extra?: ReactNode
 }) {
   return (
     <aside className="n-ticket">
@@ -1677,6 +1971,7 @@ function Ticket({
         <button disabled={!alDividir} onClick={alDividir}><img src={dividir} width="20" alt=""/> Dividir cuenta</button>
         <button onClick={alLibre}><Icono nombre="billete"/> Cobro libre</button>
       </div>
+      {extra}
       <footer>
         <span>Total</span>
         <strong>{pesos(ticket.total)}</strong>
@@ -1833,7 +2128,7 @@ function Detalle({ pedido, ahora, alCancelar }: { pedido: PedidoLeido; ahora: nu
         {pago ? <div><dt>Confirmado por</dt><dd>Webhook del banco · {horaCompleta(pago.datePaid)}</dd></div> : null}
         {pedido.efectivo ? <div><dt>Recibido</dt><dd>{pesosFijos(pedido.efectivo.recibido)}</dd></div> : null}
         {pedido.efectivo ? <div><dt>Cambio</dt><dd>{pesosFijos(pedido.efectivo.cambio)}</dd></div> : null}
-        <div><dt>Referencia</dt><dd>{formatoNumero(pedido.numero)}</dd></div>
+        <div><dt>Referencia</dt><dd>{formatoNumero(pedido.numero)}{pedido.numeroProvisional ? ` · ${TEXTO_PROVISIONAL} ${pedido.numeroProvisional}` : ""}</dd></div>
         {cobro ? <div><dt>Cobro generado</dt><dd>{horaMexico(cobro.creadoEn)} · vencía {horaMexico(cobro.venceEn)}</dd></div> : null}
       </dl>
       {pedido.cobros.length > 0 ? (
