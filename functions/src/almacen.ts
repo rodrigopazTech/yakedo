@@ -3,7 +3,7 @@ import { indicesPagados } from "../../src/cobro/division.ts"
 import type { PartePagada } from "../../src/cobro/division.ts"
 import { ligarPagoQrFijo, leerQrGuardado, type PagoParaLigar, type QrFijoGuardado } from "../../src/cobro/qr-fijo.ts"
 import { aplicarPago, type Registro, type TxCobro } from "../../src/cobro/resolucion.ts"
-import type { CobroGuardado, CobroNuevo, PedidoParaCobro } from "../../src/cobro/modelo.ts"
+import { cobroSigueVigente, type AvisoNuevo, type CobroGuardado, type CobroNuevo, type PedidoParaCobro } from "../../src/cobro/modelo.ts"
 import type { PagoQr } from "../../src/cobro/pey-qr.ts"
 import { codiDisponible, siguienteCuenta, type CuentaDocumento, type EstadoCuentaPey, type NegocioGuardado, type Privado } from "../../src/negocio/dominio/cuenta.ts"
 import type { AltaPersistida, EstadoLocal, NuevaPersistida, RepositorioNegocio, ResultadoEstado } from "../../src/negocio/dominio/repositorio.ts"
@@ -197,6 +197,9 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
           qrString: typeof item.get("qrString") === "string" ? item.get("qrString") : null,
           parte: typeof item.get("parte") === "number" ? item.get("parte") : null,
           monto: typeof item.get("monto") === "number" ? item.get("monto") : 0,
+          medio: item.get("medio") === "aviso" ? "aviso" as const : "qr" as const,
+          codigo: typeof item.get("codigo") === "number" ? item.get("codigo") : null,
+          transactionId: typeof item.get("transactionId") === "string" ? item.get("transactionId") : null,
         })),
       }
       return leido
@@ -218,6 +221,14 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
             indicesPagados(confirmaciones).has(datos.parte))) {
           throw new Error("La cuenta cambió. Retoma el cobro vigente.")
         }
+        const cobrosPrevios = await tx.get(pedidoRef.collection("cobros"))
+        const hayAviso = cobrosPrevios.docs.some((item) =>
+          item.get("medio") === "aviso" &&
+          cobroSigueVigente(
+            typeof item.get("estado") === "string" ? item.get("estado") : "activo",
+            millis(item.get("venceEn")),
+            datos.creadoEn,
+          ))
         tx.set(cobroRef, {
           codiQrId: datos.codiQrId,
           qrString: datos.qrString,
@@ -225,7 +236,7 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
           ...(datos.parte !== undefined ? { parte: datos.parte } : {}),
           creadoEn: Timestamp.fromMillis(datos.creadoEn),
           venceEn: Timestamp.fromMillis(datos.venceEn),
-          estado: "activo",
+          estado: hayAviso ? "abandonado" : "activo",
           pagosResumen: [],
         })
         tx.set(db.doc(`cobrosQr/${datos.codiQrId}`), {
@@ -233,10 +244,45 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
           pedidoId: datos.pedidoId,
           cobroId: datos.cobroId,
         })
-        if (datos.seguirActivo && pedido.get("estado") === "Pendiente") {
+        if (datos.seguirActivo && pedido.get("estado") === "Pendiente" && !hayAviso) {
           tx.update(pedidoRef, { cobroActivoId: datos.cobroId })
         }
       })
+    },
+    async guardarCobroAviso(datos: AvisoNuevo) {
+      const pedidoRef = db.doc(`negocios/${datos.uid}/pedidos/${datos.pedidoId}`)
+      const cobroRef = pedidoRef.collection("cobros").doc(datos.cobroId)
+      await db.runTransaction(async (tx) => {
+        const pedido = await tx.get(pedidoRef)
+        if (!pedido.exists || pedido.get("estado") !== "Pendiente") throw new Error("Pedido cerrado")
+        const cobros = await tx.get(pedidoRef.collection("cobros"))
+        for (const item of cobros.docs) {
+          if (item.get("estado") === "pagado") continue
+          tx.update(item.ref, { estado: "abandonado" })
+        }
+        tx.set(cobroRef, {
+          medio: "aviso",
+          transactionId: datos.transactionId,
+          codiId: datos.codiId,
+          codigo: datos.codigo,
+          monto: datos.monto,
+          creadoEn: Timestamp.fromMillis(datos.creadoEn),
+          venceEn: Timestamp.fromMillis(datos.venceEn),
+          estado: "activo",
+          pagosResumen: [],
+        })
+        tx.set(db.doc(`cobrosPn/${datos.transactionId}`), {
+          negocioId: datos.uid,
+          pedidoId: datos.pedidoId,
+          cobroId: datos.cobroId,
+          telefono: datos.telefono,
+        })
+        tx.update(pedidoRef, { cobroActivoId: datos.cobroId })
+      })
+    },
+    async leerTelefonoAviso(transactionId) {
+      const telefono = (await db.doc(`cobrosPn/${transactionId}`).get()).get("telefono")
+      return typeof telefono === "string" ? telefono : null
     },
     async leerCobroQr(uid, pedidoId, cobroId) {
       const pedido = await this.leerPedidoCobro(uid, pedidoId)
@@ -244,17 +290,23 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
       if (!pedido || !snap.exists) return null
       const codiQrId = snap.get("codiQrId")
       const qrString = snap.get("qrString")
-      if (typeof codiQrId !== "string" || typeof qrString !== "string") return null
+      const medio = snap.get("medio") === "aviso" ? "aviso" : "qr"
+      const transactionId = typeof snap.get("transactionId") === "string" ? snap.get("transactionId") : null
+      if (medio === "qr" && (typeof codiQrId !== "string" || typeof qrString !== "string")) return null
+      if (medio === "aviso" && !transactionId) return null
       const cobro: CobroGuardado = {
         id: cobroId,
-        codiQrId,
-        qrString,
+        codiQrId: typeof codiQrId === "string" ? codiQrId : "",
+        qrString: typeof qrString === "string" ? qrString : "",
         monto: typeof snap.get("monto") === "number" ? snap.get("monto") : pedido.total,
         creadoEn: millis(snap.get("creadoEn")),
         venceEn: millis(snap.get("venceEn")),
         estado: typeof snap.get("estado") === "string" ? snap.get("estado") : "activo",
         pedidoId,
         numero: pedido.numero,
+        medio,
+        codigo: typeof snap.get("codigo") === "number" ? snap.get("codigo") : null,
+        transactionId,
       }
       return cobro
     },
@@ -279,7 +331,7 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
         let vencioAlguno = false
         for (const cobro of cobros.docs) {
           const estado = cobro.get("estado")
-          if (estado !== "pagado" && estado !== "vencido" && millis(cobro.get("venceEn")) > ahora) {
+          if (cobroSigueVigente(typeof estado === "string" ? estado : "activo", millis(cobro.get("venceEn")), ahora)) {
             tx.update(cobro.ref, { estado: "vencido" })
             vencioAlguno = true
           }
@@ -295,7 +347,7 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
       const ref = db.doc(`negocios/${uid}/pedidos/${pedidoId}/cobros/${cobroId}`)
       await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref)
-        if (!snap.exists || snap.get("estado") === "pagado") return
+        if (!snap.exists || snap.get("estado") === "pagado" || snap.get("estado") === "abandonado") return
         tx.update(ref, { estado: "vencido" })
       })
     },

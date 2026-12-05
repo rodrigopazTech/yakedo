@@ -1,4 +1,14 @@
+import { formatearNumero, limitarNumero, numeroCompleto, validarNumero } from "../acceso/numero.ts"
 import type { ListaBancos } from "./bancos.ts"
+import {
+  TEXTO_CAMBIAR_NUMERO,
+  TEXTO_ENVIAR_AVISO,
+  TEXTO_ETIQUETA_CELULAR,
+  TEXTO_MANDA_CELULAR,
+  TEXTO_PANEL_AVISO,
+  TEXTO_REENVIAR_AVISO,
+} from "./textos.ts"
+import { TEXTO_VOLVER } from "../venta/dominio.ts"
 import { QrCoDi } from "./qr-imagen.tsx"
 import {
   vistaAyuda,
@@ -7,6 +17,7 @@ import {
   vistaFalloQr,
   vistaHoja,
   vistaNoEsperado,
+  textoDelAviso,
   vistaQr,
   vistaVencido,
 } from "./vistas.ts"
@@ -26,6 +37,12 @@ export function PantallaQr({
   destacados,
   detalle = null,
   qrString,
+  aviso = null,
+  alEnviarAviso,
+  alReenviarAviso,
+  alCambiarNumero,
+  alVolverAviso,
+  alDigitos,
   alRegresar,
   alVerTicket,
   alBancos,
@@ -42,6 +59,19 @@ export function PantallaQr({
   destacados: string[]
   detalle?: string | null
   qrString: string
+  aviso?: {
+    digitos: string
+    enviando: boolean
+    cambiando: boolean
+    error: string | null
+    codigo: number | null
+    bloqueado: boolean
+  } | null
+  alEnviarAviso?: () => void
+  alReenviarAviso?: () => void
+  alCambiarNumero?: () => void
+  alVolverAviso?: () => void
+  alDigitos?: (digitos: string) => void
   alRegresar: () => void
   alVerTicket: () => void
   alBancos: () => void
@@ -49,6 +79,10 @@ export function PantallaQr({
 }) {
   const vista = vistaQr({ numero, piezas, totalCentavos, creadoEn, venceEn, restanteMs, mismo, otro, destacados, detalle })
   const avance = Math.max(0, Math.min(100, (restanteMs / 360_000) * 100))
+  const hayCodigo = aviso?.codigo != null
+  const avisoActivo = hayCodigo && !aviso?.cambiando
+  const captura = aviso != null && !avisoActivo
+  const incompleto = captura && aviso.digitos.length > 0 && !numeroCompleto(aviso.digitos)
   return (
     <main className="n-qr">
       <header className="n-encabezado">
@@ -67,7 +101,9 @@ export function PantallaQr({
       <div className="n-qr-cuerpo">
         <section className="n-qr-principal">
           <p className="n-total-cobrar"><span>{vista.totalEtiqueta}</span><strong>{vista.total}</strong></p>
-          {qrString ? (
+          {hayCodigo ? (
+            <p className="n-aviso-llego">{textoDelAviso(aviso.codigo ?? 0, totalCentavos)}</p>
+          ) : qrString ? (
             <QrCoDi valor={qrString} />
           ) : (
             <div className="n-qr-hueco" role="status">
@@ -76,21 +112,58 @@ export function PantallaQr({
               <span>Esto tarda unos segundos.</span>
             </div>
           )}
-          <div className={qrString ? "n-reloj" : "n-reloj n-qr-atenuado"} aria-live="polite">
+          <div className={hayCodigo || qrString ? "n-reloj" : "n-reloj n-qr-atenuado"} aria-live="polite">
             <strong>{vista.reloj}</strong>
             <span> para pagar · vence {vista.vence}</span>
             <i style={{ width: `${avance}%` }} />
           </div>
         </section>
-        <aside className={qrString ? "n-qr-guia" : "n-qr-guia n-qr-atenuado"}>
-          <p className="n-qr-linea">{vista.linea}</p>
-          <button className="n-qr-enlace" type="button" onClick={alBancos}>{vista.bancos}</button>
-          <p className="n-qr-indica">{vista.indicacion}</p>
-          {vista.mismo ? <p className="n-qr-nota">{vista.mismo}</p> : null}
-          {vista.otro ? <p className="n-qr-nota">{vista.otro}</p> : null}
-          <p className="n-qr-advierte">{vista.advertencia}</p>
-          {/* UI PROVISIONAL: falta en Figma el enlace en el marco 192:3413; el diálogo sí está en 31:466. */}
-          <button className="n-qr-enlace" type="button" onClick={alAyuda}>{vista.ayuda}</button>
+        <aside className={hayCodigo || qrString ? "n-qr-guia" : "n-qr-guia n-qr-atenuado"}>
+          {avisoActivo ? (
+            <div className="n-aviso-panel">
+              <button className="boton-principal" type="button" disabled={aviso.enviando} onClick={alReenviarAviso}>{TEXTO_REENVIAR_AVISO}</button>
+              <button className="n-qr-enlace" type="button" onClick={alCambiarNumero}>{TEXTO_CAMBIAR_NUMERO}</button>
+              {aviso.error ? <p className="n-qr-advierte">{aviso.error}</p> : null}
+              <p className="n-qr-advierte">{vista.advertencia}</p>
+            </div>
+          ) : (
+            <>
+              {!hayCodigo && qrString ? (
+                <>
+                  <p className="n-qr-linea">{vista.linea}</p>
+                  <button className="n-qr-enlace" type="button" onClick={alBancos}>{vista.bancos}</button>
+                  <p className="n-qr-indica">{vista.indicacion}</p>
+                  {vista.mismo ? <p className="n-qr-nota">{vista.mismo}</p> : null}
+                  {vista.otro ? <p className="n-qr-nota">{vista.otro}</p> : null}
+                  <p className="n-qr-advierte">{vista.advertencia}</p>
+                  <button className="n-qr-enlace" type="button" onClick={alAyuda}>{vista.ayuda}</button>
+                </>
+              ) : null}
+              {captura ? (
+                <form className="n-aviso-panel" onSubmit={(evento) => { evento.preventDefault(); alEnviarAviso?.() }}>
+                  <strong>{TEXTO_PANEL_AVISO}</strong>
+                  <p>{TEXTO_MANDA_CELULAR}</p>
+                  <label className="acceso-campo">
+                    {TEXTO_ETIQUETA_CELULAR}
+                    <span className="acceso-entrada">
+                      <span className="acceso-prefijo">+52</span>
+                      <input
+                        inputMode="numeric"
+                        autoComplete="tel"
+                        value={formatearNumero(aviso.digitos)}
+                        aria-invalid={incompleto}
+                        onChange={(evento) => alDigitos?.(limitarNumero(evento.target.value))}
+                      />
+                    </span>
+                  </label>
+                  {incompleto ? <p className="n-qr-advierte">{validarNumero(aviso.digitos)}</p> : null}
+                  {aviso.error ? <p className="n-qr-advierte">{aviso.error}</p> : null}
+                  <button className="boton-principal" type="submit" disabled={!numeroCompleto(aviso.digitos) || aviso.enviando || aviso.bloqueado}>{TEXTO_ENVIAR_AVISO}</button>
+                  {aviso.cambiando ? <button className="n-qr-enlace" type="button" onClick={alVolverAviso}>{TEXTO_VOLVER}</button> : null}
+                </form>
+              ) : null}
+            </>
+          )}
         </aside>
       </div>
     </main>
@@ -200,6 +273,7 @@ export function DialogoEfectivoActivo({
   restanteMs,
   venceEn,
   queEs,
+  aviso = false,
   alQueEs,
   alSeguir,
   alConfirmar,
@@ -207,11 +281,12 @@ export function DialogoEfectivoActivo({
   restanteMs: number
   venceEn: number
   queEs: boolean
+  aviso?: boolean
   alQueEs: () => void
   alSeguir: () => void
   alConfirmar: () => void
 }) {
-  const vista = vistaEfectivoActivo(restanteMs, venceEn)
+  const vista = vistaEfectivoActivo(restanteMs, venceEn, aviso)
   return (
     <div className="n-velo">
       <div className="n-dialogo" role="dialog" aria-labelledby="titulo-qr-activo">
