@@ -65,8 +65,20 @@ function Catalogo({ ticket }: { ticket: boolean }) {
             <strong>La Esquina</strong>
             <span>sábado 5 de diciembre</span>
           </div>
+          <button className="n-pendientes" type="button">
+            <Icono nombre="reloj" />
+            Pendientes
+            <em>2</em>
+          </button>
           <button className="n-icono" type="button" aria-label="Buscar">
             <Icono nombre="buscar" />
+          </button>
+          <button className="n-boton-historial" type="button">
+            <Icono nombre="historial" />
+            Historial
+          </button>
+          <button className="n-icono" type="button" aria-label="Ajustes">
+            <Icono nombre="ajustes" tamano={24} />
           </button>
         </header>
         <div className="n-accesos">
@@ -129,6 +141,10 @@ function Catalogo({ ticket }: { ticket: boolean }) {
             </li>
           ))}
         </ul>
+        <div className="div-acciones">
+          <button type="button">Dividir cuenta</button>
+          <button type="button">Cobro libre</button>
+        </div>
         <footer>
           <span>Total</span>
           <strong>$122</strong>

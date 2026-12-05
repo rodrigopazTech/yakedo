@@ -4601,15 +4601,31 @@ button.ajustes-fila {
 
   .n-efectivo section {
     flex: none;
+    gap: 8px;
     width: 100%;
     padding: 0 16px 8px;
   }
 
   .n-efectivo aside {
     flex: none;
+    gap: 8px;
     width: 100%;
-    padding: 8px 16px 24px;
+    padding: 8px 16px 16px;
     background: transparent;
+  }
+
+  .n-efectivo .n-atajos,
+  .n-efectivo .n-teclado {
+    gap: 8px;
+  }
+
+  .n-efectivo .n-cambio {
+    padding: 12px 16px;
+  }
+
+  .n-efectivo .n-cambio strong {
+    font-size: 48px;
+    line-height: 56px;
   }
 
   .n-efectivo h2 {
@@ -4653,19 +4669,19 @@ button.ajustes-fila {
     display: contents;
   }
 
-  .n-qr .n-total-cobrar { order: 1; }
-  .n-qr-caja,
-  .n-qr-hueco,
-  .n-aviso-llego { order: 2; }
-  .n-qr-linea { order: 3; }
-  .n-bancos-enlace { order: 4; }
-  .n-qr-indica,
-  .n-qr-nota { order: 5; }
-  .n-qr-advierte { order: 6; }
-  .n-reloj { order: 7; }
-  .n-ayuda-fila { order: 8; }
-  .n-aviso-acceso { order: 9; }
-  .n-aviso-panel { order: 10; }
+  .n-qr-cuerpo .n-total-cobrar { order: 1; }
+  .n-qr-cuerpo .n-qr-caja,
+  .n-qr-cuerpo .n-qr-hueco,
+  .n-qr-cuerpo .n-aviso-llego { order: 2; }
+  .n-qr-cuerpo .n-qr-linea { order: 3; }
+  .n-qr-cuerpo .n-bancos-enlace { order: 4; }
+  .n-qr-cuerpo .n-qr-indica,
+  .n-qr-cuerpo .n-qr-nota { order: 5; }
+  .n-qr-cuerpo .n-qr-advierte { order: 6; }
+  .n-qr-cuerpo .n-reloj { order: 7; }
+  .n-qr-cuerpo .n-ayuda-fila { order: 8; }
+  .n-qr-cuerpo .n-aviso-acceso { order: 9; }
+  .n-qr-cuerpo .n-aviso-panel { order: 10; }
 
   .n-qr-caja,
   .n-qr-hueco {
@@ -4718,9 +4734,12 @@ button.ajustes-fila {
   }
 
   .n-aviso-acceso {
-    display: inline;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
     margin: 0 auto;
-    padding: 8px;
+    padding: 0 8px;
     border: 0;
     background: transparent;
     color: var(--color-tinta-suave);
@@ -4729,6 +4748,10 @@ button.ajustes-fila {
     line-height: 20px;
     text-decoration: underline;
     cursor: pointer;
+  }
+
+  .n-metodo-espera {
+    opacity: 1;
   }
 
   .n-qr .n-aviso-panel {
