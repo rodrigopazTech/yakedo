@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { doc, getDoc, type Firestore } from "firebase/firestore"
 import { httpsCallable, type Functions } from "firebase/functions"
-import iconoRegresar from "../acceso/activos/icono-regresar.svg"
+import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
 import { formatoNumero, horaMexico, pesosFijos } from "../venta/dominio.ts"
 import {
   EVENTO_QR,
@@ -104,16 +104,11 @@ export function PantallaSinRed({
 }) {
   return (
     <main className="n-cobrar n-sin-red">
-      <header className="n-encabezado">
-        <button className="boton-regresar" type="button" onClick={alRegresar}>
-          <img src={iconoRegresar} alt="" width={22} height={22} />
-          Regresar
-        </button>
-        <div>
-          <h1>{TEXTO_COBRO_SIN_RED}</h1>
-          <p>Ticket {numero}{detalle ? ` · ${detalle}` : ""}</p>
-        </div>
-      </header>
+      <EncabezadoMovil
+        titulo={TEXTO_COBRO_SIN_RED}
+        subtitulo={`Ticket ${numero}${detalle ? ` · ${detalle}` : ""}`}
+        alRegresar={alRegresar}
+      />
       <section className="n-sin-red-centro">
         <p className="n-total-cobrar"><span>Total a cobrar</span><strong>{pesosFijos(totalCentavos)}</strong></p>
         <p className="n-sin-red-instruccion">{TEXTO_QR_MONTO_BANCO}</p>

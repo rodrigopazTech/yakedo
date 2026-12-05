@@ -47,6 +47,7 @@ import {
   textoEnEstePago,
   textoQuedan,
 } from "./textos.ts"
+import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
 import { QrCoDi } from "./qr-imagen.tsx"
 import { LISTA_INICIAL, lineaBancos } from "./bancos.ts"
 import { TEXTO_INDICACION, etiquetaQrParte } from "./vistas.ts"
@@ -669,11 +670,19 @@ export function PagoDividido({
   return (
     <main className="div-pantalla">
       <section>
-        <Encabezado
+        <EncabezadoMovil
+          clase="div-encabezado"
           titulo="Cuenta dividida"
-          detalle={detalle ?? `Ticket ${formatoNumero(numero)} · ${pesosFijos(total)}`}
-          volver={volver}
-          alAjustes={alAjustes}
+          subtitulo={detalle ?? `Ticket ${formatoNumero(numero)} · ${pesosFijos(total)}`}
+          etiqueta="Ticket"
+          alRegresar={volver}
+          accion={
+            alAjustes ? (
+              <button className="n-icono n-ajustes-cobro" type="button" aria-label="Ajustes" onClick={alAjustes}>
+                <Icono nombre="ajustes" tamano={24} />
+              </button>
+            ) : null
+          }
         />
         <div className="div-mosaico">
           <strong data-pagado={conteo > 0}>
