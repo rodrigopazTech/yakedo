@@ -1,5 +1,5 @@
 import { aplicarPago, type Registro, type TxCobro } from "../../cobro/resolucion.ts"
-import { indicesPagados, type PartePagada } from "../../cobro/division.ts"
+import { indicesPagados, repartoValido, type PartePagada } from "../../cobro/division.ts"
 import { cobroSigueVigente, type AvisoNuevo, type CobroGuardado, type CobroNuevo, type PedidoParaCobro } from "../../cobro/modelo.ts"
 import type { PagoQr } from "../../cobro/pey-qr.ts"
 import { codiDisponible, siguienteCuenta, type CuentaDocumento, type EstadoCuentaPey, type NegocioGuardado, type Privado } from "./cuenta.ts"
@@ -8,6 +8,12 @@ import type { AltaPersistida, EstadoLocal, NuevaPersistida, RepositorioNegocio, 
 interface IndicePey {
   uid: string
   rol: "actual" | "nueva"
+}
+
+function mismaParte(guardada: unknown, pedida: number | undefined): boolean {
+  const izquierda = typeof guardada === "number" ? guardada : null
+  const derecha = pedida ?? null
+  return izquierda === derecha
 }
 
 /** Repositorio en memoria para las pruebas. No habla con Pey ni con Firestore. */
@@ -176,7 +182,9 @@ export class MemoriaNegocio implements RepositorioNegocio {
     const prefijoCobros = `${base}/cobros/`
     const hayAviso = [...this.docs.entries()].some(([ruta, cobro]) =>
       ruta.startsWith(prefijoCobros) && !ruta.slice(prefijoCobros.length).includes("/") &&
-      cobro.medio === "aviso" && cobroSigueVigente(
+      cobro.medio === "aviso" &&
+      mismaParte(cobro.parte, datos.parte) &&
+      cobroSigueVigente(
         typeof cobro.estado === "string" ? cobro.estado : "activo",
         typeof cobro.venceEn === "number" ? cobro.venceEn : 0,
         datos.creadoEn,
@@ -208,11 +216,12 @@ export class MemoriaNegocio implements RepositorioNegocio {
     const prefijo = `${base}/cobros/`
     for (const [ruta, cobro] of [...this.docs.entries()]) {
       if (!ruta.startsWith(prefijo) || ruta.slice(prefijo.length).includes("/")) continue
-      if (cobro.estado === "pagado") continue
+      if (cobro.estado === "pagado" || !mismaParte(cobro.parte, datos.parte)) continue
       this.docs.set(ruta, { ...cobro, estado: "abandonado" })
     }
     this.docs.set(`${prefijo}${datos.cobroId}`, {
       medio: "aviso",
+      ...(datos.parte !== undefined ? { parte: datos.parte } : {}),
       transactionId: datos.transactionId,
       codiId: datos.codiId,
       codigo: datos.codigo,
@@ -296,10 +305,44 @@ export class MemoriaNegocio implements RepositorioNegocio {
 
   async marcarCobroVencido(uid: string, pedidoId: string, cobroId: string): Promise<void> {
     await this.enTransaccion(async (tx) => {
-      const ruta = `negocios/${uid}/pedidos/${pedidoId}/cobros/${cobroId}`
+      const rutaPedido = `negocios/${uid}/pedidos/${pedidoId}`
+      const ruta = `${rutaPedido}/cobros/${cobroId}`
       const cobro = await tx.leer(ruta)
       if (!cobro || cobro.estado === "pagado" || cobro.estado === "abandonado") return
       tx.fusionar(ruta, { estado: "vencido" })
+      const pedido = await tx.leer(rutaPedido)
+      if (pedido?.cobroActivoId === cobroId) tx.fusionar(rutaPedido, { cobroActivoId: null })
+    })
+  }
+
+  async anotarEfectivoParte(
+    uid: string,
+    pedidoId: string,
+    parte: number,
+    ahora: number,
+  ): Promise<"pagado" | "parcial" | "ya-pagada" | "cerrado"> {
+    return this.enTransaccion(async (tx) => {
+      const ruta = `negocios/${uid}/pedidos/${pedidoId}`
+      const pedido = await tx.leer(ruta)
+      if (!pedido || pedido.estado !== "Pendiente") return "cerrado"
+      const total = typeof pedido.total === "number" ? pedido.total : 0
+      if (!repartoValido(pedido.montos, total)) return "cerrado"
+      const previas = Array.isArray(pedido.confirmaciones) ? pedido.confirmaciones as PartePagada[] : []
+      if (indicesPagados(previas).has(parte)) return "ya-pagada"
+      const confirmaciones = [...previas, {
+        monto: pedido.montos[parte],
+        datePaid: ahora,
+        transactionId: null,
+        parte,
+        medio: "efectivo" as const,
+      }]
+      const completa = confirmaciones.reduce((suma, pago) => suma + pago.monto, 0) === total
+      const algunaCodi = confirmaciones.some((pago) => pago.medio !== "efectivo")
+      tx.fusionar(ruta, {
+        confirmaciones,
+        ...(completa ? { estado: "Pagado", metodo: algunaCodi ? "codi" : "efectivo", pagadoEn: ahora } : {}),
+      })
+      return completa ? "pagado" : "parcial"
     })
   }
 

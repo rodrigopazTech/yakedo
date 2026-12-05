@@ -51,6 +51,7 @@ export interface AvisoNuevo {
   monto: number
   creadoEn: number
   venceEn: number
+  parte?: number
 }
 
 export function cobroSigueVigente(estado: string, venceEn: number, ahora: number): boolean {
