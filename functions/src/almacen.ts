@@ -1,12 +1,17 @@
 import { FieldValue, getFirestore, Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore"
-import { indicesPagados } from "../../src/cobro/division.ts"
-import type { PartePagada } from "../../src/cobro/division.ts"
+import { indicesPagados, repartoValido, type PartePagada } from "../../src/cobro/division.ts"
 import { ligarPagoQrFijo, leerQrGuardado, type PagoParaLigar, type QrFijoGuardado } from "../../src/cobro/qr-fijo.ts"
 import { aplicarPago, type Registro, type TxCobro } from "../../src/cobro/resolucion.ts"
 import { cobroSigueVigente, type AvisoNuevo, type CobroGuardado, type CobroNuevo, type PedidoParaCobro } from "../../src/cobro/modelo.ts"
 import type { PagoQr } from "../../src/cobro/pey-qr.ts"
 import { codiDisponible, siguienteCuenta, type CuentaDocumento, type EstadoCuentaPey, type NegocioGuardado, type Privado } from "../../src/negocio/dominio/cuenta.ts"
 import type { AltaPersistida, EstadoLocal, NuevaPersistida, RepositorioNegocio, ResultadoEstado } from "../../src/negocio/dominio/repositorio.ts"
+
+function mismaParte(guardada: unknown, pedida: number | undefined): boolean {
+  const izquierda = typeof guardada === "number" ? guardada : null
+  const derecha = pedida ?? null
+  return izquierda === derecha
+}
 
 function cuentaDe(valor: unknown): CuentaDocumento | null {
   if (!valor || typeof valor !== "object") return null
@@ -224,6 +229,7 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
         const cobrosPrevios = await tx.get(pedidoRef.collection("cobros"))
         const hayAviso = cobrosPrevios.docs.some((item) =>
           item.get("medio") === "aviso" &&
+          mismaParte(item.get("parte"), datos.parte) &&
           cobroSigueVigente(
             typeof item.get("estado") === "string" ? item.get("estado") : "activo",
             millis(item.get("venceEn")),
@@ -257,11 +263,12 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
         if (!pedido.exists || pedido.get("estado") !== "Pendiente") throw new Error("Pedido cerrado")
         const cobros = await tx.get(pedidoRef.collection("cobros"))
         for (const item of cobros.docs) {
-          if (item.get("estado") === "pagado") continue
+          if (item.get("estado") === "pagado" || !mismaParte(item.get("parte"), datos.parte)) continue
           tx.update(item.ref, { estado: "abandonado" })
         }
         tx.set(cobroRef, {
           medio: "aviso",
+          ...(datos.parte !== undefined ? { parte: datos.parte } : {}),
           transactionId: datos.transactionId,
           codiId: datos.codiId,
           codigo: datos.codigo,
@@ -344,11 +351,46 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
       })
     },
     async marcarCobroVencido(uid, pedidoId, cobroId) {
-      const ref = db.doc(`negocios/${uid}/pedidos/${pedidoId}/cobros/${cobroId}`)
+      const pedidoRef = db.doc(`negocios/${uid}/pedidos/${pedidoId}`)
+      const ref = pedidoRef.collection("cobros").doc(cobroId)
       await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref)
+        const pedido = await tx.get(pedidoRef)
         if (!snap.exists || snap.get("estado") === "pagado" || snap.get("estado") === "abandonado") return
         tx.update(ref, { estado: "vencido" })
+        if (pedido.exists && pedido.get("cobroActivoId") === cobroId) {
+          tx.update(pedidoRef, { cobroActivoId: null })
+        }
+      })
+    },
+    async anotarEfectivoParte(uid, pedidoId, parte, ahora) {
+      const pedidoRef = db.doc(`negocios/${uid}/pedidos/${pedidoId}`)
+      return db.runTransaction(async (tx) => {
+        const pedido = await tx.get(pedidoRef)
+        if (!pedido.exists || pedido.get("estado") !== "Pendiente") return "cerrado" as const
+        const total = typeof pedido.get("total") === "number" ? pedido.get("total") : 0
+        const montos = pedido.get("montos")
+        if (!repartoValido(montos, total)) return "cerrado" as const
+        const previas = Array.isArray(pedido.get("confirmaciones")) ? pedido.get("confirmaciones") as PartePagada[] : []
+        if (indicesPagados(previas).has(parte)) return "ya-pagada" as const
+        const confirmaciones = [...previas, {
+          monto: montos[parte],
+          datePaid: Timestamp.fromMillis(ahora),
+          transactionId: null,
+          parte,
+          medio: "efectivo",
+        }]
+        const completa = confirmaciones.reduce((suma, pago) => suma + Number(pago.monto), 0) === total
+        const algunaCodi = confirmaciones.some((pago) => pago.medio !== "efectivo")
+        tx.update(pedidoRef, {
+          confirmaciones,
+          ...(completa ? {
+            estado: "Pagado",
+            metodo: algunaCodi ? "codi" : "efectivo",
+            pagadoEn: Timestamp.fromMillis(ahora),
+          } : {}),
+        })
+        return completa ? "pagado" as const : "parcial" as const
       })
     },
     async resolverPagoQr(webhookId: string, pago: PagoQr, ahora: number) {

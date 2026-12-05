@@ -3,6 +3,7 @@ export interface PartePagada {
   datePaid: number
   transactionId: string | null
   parte?: number
+  medio?: "efectivo" | "codi"
 }
 
 /** Piezas de una línea del ticket (`linea` es el índice en `items`) metidas en una cajita. */
@@ -51,7 +52,13 @@ export function pantallaAlCobrar(
   const activo = pedido.cobroActivoId
     ? pedido.cobros.find((cobro) => cobro.id === pedido.cobroActivoId)
     : undefined
-  if (activo && activo.venceEn > ahora && activo.estado !== "pagado" && activo.estado !== "abandonado") return "retomar"
+  if (
+    activo &&
+    activo.venceEn > ahora &&
+    activo.estado !== "pagado" &&
+    activo.estado !== "abandonado" &&
+    activo.estado !== "vencido"
+  ) return "retomar"
   return "cobrar"
 }
 

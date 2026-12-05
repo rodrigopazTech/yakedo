@@ -51,5 +51,6 @@ export interface RepositorioNegocio {
   enfocarCobro(uid: string, pedidoId: string, cobroId: string): Promise<void>
   leerCobroQr(uid: string, pedidoId: string, cobroId: string): Promise<CobroGuardado | null>
   marcarCobroVencido(uid: string, pedidoId: string, cobroId: string): Promise<void>
+  anotarEfectivoParte(uid: string, pedidoId: string, parte: number, ahora: number): Promise<"pagado" | "parcial" | "ya-pagada" | "cerrado">
   resolverPagoQr(webhookId: string, pago: PagoQr, ahora: number): Promise<ResultadoPago>
 }

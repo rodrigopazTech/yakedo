@@ -12,7 +12,7 @@ import {
   registrarNegocio as registrar,
   type EntradaAlta,
 } from "../../src/negocio/dominio/operaciones.ts"
-import { crearCobroPn as crearPn, crearCobroQr as crearQr, unificarCobro as unificar, vencerReloj } from "../../src/cobro/operaciones.ts"
+import { cambiarMetodoAviso as cambiarMetodo, cobrarParteEfectivo as efectivoParte, crearCobroPn as crearPn, crearCobroQr as crearQr, unificarCobro as unificar, vencerReloj } from "../../src/cobro/operaciones.ts"
 import { asegurarQrFijo, consultarPagosQrFijo, type ResultadoLigue } from "../../src/cobro/qr-fijo.ts"
 import { crearClientePey } from "../../src/negocio/dominio/pey.ts"
 import { verificarFirma } from "../../src/negocio/dominio/firma.ts"
@@ -130,7 +130,7 @@ export const crearCobroPn = onCall({ secrets: [peyApiKey] }, async (request) => 
     const pedidoId = texto(datos.pedidoId)
     if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
     const telefono = typeof datos.telefono === "string" ? datos.telefono : null
-    return await crearPn(uidDe(request), pedidoId, telefono, almacenFirestore(), cliente(), () => Date.now())
+    return await crearPn(uidDe(request), pedidoId, telefono, almacenFirestore(), cliente(), () => Date.now(), undefined, datos.parte)
   } catch (error) {
     throw traducir(error)
   }
@@ -142,6 +142,30 @@ export const unificarCobro = onCall(async (request) => {
     const pedidoId = texto(datos.pedidoId)
     if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
     return await unificar(uidDe(request), pedidoId, almacenFirestore(), () => Date.now())
+  } catch (error) {
+    throw traducir(error)
+  }
+})
+
+/** Suelta el aviso vigente. Consulta GET /transaction/:id, igual que el reloj. */
+export const cambiarMetodoAviso = onCall({ secrets: [peyApiKey] }, async (request) => {
+  try {
+    const datos = request.data && typeof request.data === "object" ? (request.data as Record<string, unknown>) : {}
+    const pedidoId = texto(datos.pedidoId)
+    if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
+    return await cambiarMetodo(uidDe(request), pedidoId, almacenFirestore(), cliente(), () => Date.now(), datos.parte)
+  } catch (error) {
+    throw traducir(error)
+  }
+})
+
+/** Efectivo de una sola parte. El cliente no puede escribir confirmaciones. */
+export const cobrarParteEfectivo = onCall(async (request) => {
+  try {
+    const datos = request.data && typeof request.data === "object" ? (request.data as Record<string, unknown>) : {}
+    const pedidoId = texto(datos.pedidoId)
+    if (!pedidoId || typeof datos.parte !== "number") throw new ErrorDeNegocio("datos", "Falta la parte.")
+    return { estado: await efectivoParte(uidDe(request), pedidoId, datos.parte, almacenFirestore(), () => Date.now()) }
   } catch (error) {
     throw traducir(error)
   }

@@ -21,6 +21,7 @@ import {
   type AvisoReparto,
   type Tablero,
 } from "./division-producto.ts"
+import { formatearNumero, limitarNumero, numeroCompleto, validarNumero } from "../acceso/numero.ts"
 import {
   TEXTO_ASIGNAR_AYUDA,
   TEXTO_CUANTOS_PAGOS,
@@ -30,6 +31,13 @@ import {
   TEXTO_LISTO_LINEA,
   TEXTO_PAGO_SIN_PRODUCTOS,
   TEXTO_PAGO_VACIO,
+  TEXTO_CAMBIAR_METODO,
+  TEXTO_CAMBIAR_NUMERO,
+  TEXTO_ENVIAR_AVISO,
+  TEXTO_ETIQUETA_CELULAR,
+  TEXTO_FALLO_AVISO,
+  TEXTO_MANDAR_AVISO,
+  TEXTO_REENVIAR_AVISO,
   TEXTO_POR_MONTO,
   TEXTO_POR_PRODUCTO,
   TEXTO_QUITAR_UNO,
@@ -402,7 +410,7 @@ export function TicketConsolidado({
             <div className="div-recibo" key={i}>
               <span>Pago {i + 1}</span>
               <small>{horaMexico(confirmadas[i].datePaid)}</small>
-              <em>CoDi</em>
+              <em>{confirmadas.find((pago, indice) => (pago.parte ?? indice) === i)?.medio === "efectivo" ? "Efectivo" : "CoDi"}</em>
               <b>{pesosFijos(m)}</b>
               {desglose ? <span className="div-recibo-productos">{desglose}</span> : null}
             </div>
@@ -432,6 +440,8 @@ interface CobroVisible {
   creadoEn: number
   venceEn: number
   estado?: string
+  medio?: "qr" | "aviso"
+  codigo?: number | null
 }
 
 interface Ranura {
@@ -469,6 +479,9 @@ export function PagoDividido({
   alAjustes,
   alUnSoloPago,
   unificando,
+  avisar,
+  soltarAviso,
+  cobrarEfectivo,
 }: Division &
   OperacionesParte & {
     detalle?: string
@@ -478,6 +491,9 @@ export function PagoDividido({
     alAjustes?: () => void
     alUnSoloPago?: () => void
     unificando?: boolean
+    avisar?: (parte: number, telefono: string | null) => Promise<{ codigo: number }>
+    soltarAviso?: (parte: number) => Promise<{ estado: string }>
+    cobrarEfectivo?: (parte: number) => Promise<string>
   }) {
   const pagados = indicesPagados(confirmadas)
   const medida = medidaQr(montos.length)
@@ -485,6 +501,11 @@ export function PagoDividido({
   const [activa, setActiva] = useState(primera)
   const [ahora, setAhora] = useState(() => Date.now())
   const [ranuras, setRanuras] = useState<Ranura[]>(() => montos.map(() => ({ qr: null, recibidoEn: 0, generando: false, error: "" })))
+  const [modo, setModo] = useState<"qr" | "pedir" | "aviso" | "metodo">("qr")
+  const [digitos, setDigitos] = useState("")
+  const [codigoAviso, setCodigoAviso] = useState<number | null>(null)
+  const [enviandoAviso, setEnviandoAviso] = useState(false)
+  const [errorAviso, setErrorAviso] = useState<string | null>(null)
   const pedidos = useRef(new Map<number, Promise<void>>())
   const vencidos = useRef(new Set<string>())
 
@@ -552,13 +573,13 @@ export function PagoDividido({
   }, [activa, montos, pagados])
 
   useEffect(() => {
-    if (pagados.has(activa)) return
+    if (modo !== "qr" || pagados.has(activa)) return
     const ranura = ranuras[activa]
     if (!ranura || ranura.qr || ranura.generando || ranura.error) return
     void pedir(activa)
     // pedir usa el estado de la ranura activa; no debe rehacerse en cada tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activa, pagados, ranuras])
+  }, [activa, modo, pagados, ranuras])
 
   useEffect(() => {
     const ranura = ranuras[activa]
@@ -570,6 +591,73 @@ export function PagoDividido({
       guardarRanura(activa, { qr: null, error: "El cobro venció" })
     })
   }, [activa, ahora, ranuras, vencer])
+
+  const avisoVisto = useRef<string | null>(null)
+  useEffect(() => {
+    const aviso = cobros.find((item) =>
+      item.medio === "aviso" &&
+      typeof item.parte === "number" &&
+      item.estado !== "pagado" &&
+      item.estado !== "vencido" &&
+      item.estado !== "abandonado" &&
+      item.venceEn > Date.now())
+    if (!aviso || typeof aviso.parte !== "number" || avisoVisto.current === aviso.id) return
+    avisoVisto.current = aviso.id
+    setActiva(aviso.parte)
+    setCodigoAviso(aviso.codigo ?? null)
+    setModo((actual) => (actual === "metodo" || actual === "pedir" ? actual : "aviso"))
+  }, [cobros])
+
+  function elegirParte(indice: number) {
+    setActiva(indice)
+    const aviso = cobros.find((item) => item.parte === indice && item.medio === "aviso" && item.estado !== "vencido" && item.estado !== "abandonado" && item.estado !== "pagado" && item.venceEn > Date.now())
+    if (aviso) {
+      setCodigoAviso(aviso.codigo ?? null)
+      setModo("aviso")
+      return
+    }
+    setCodigoAviso(null)
+    setModo("qr")
+  }
+
+  async function mandarAviso(telefono: string | null) {
+    if (!avisar || enviandoAviso) return
+    setEnviandoAviso(true)
+    setErrorAviso(null)
+    try {
+      const listo = await avisar(activa, telefono)
+      setCodigoAviso(listo.codigo)
+      setDigitos("")
+      guardarRanura(activa, { qr: null, generando: false, error: "" })
+      setModo("aviso")
+    } catch (error) {
+      const mensaje = error instanceof Error ? error.message : ""
+      setErrorAviso(mensaje.includes("número") ? mensaje : TEXTO_FALLO_AVISO)
+    } finally {
+      setEnviandoAviso(false)
+    }
+  }
+
+  async function salirDelAviso() {
+    if (modo === "aviso" && codigoAviso != null && soltarAviso) {
+      setEnviandoAviso(true)
+      setErrorAviso(null)
+      try {
+        const resultado = await soltarAviso(activa)
+        if (resultado.estado === "pagado" || resultado.estado === "duplicado" || resultado.estado === "no-esperado") {
+          setModo("qr")
+          return
+        }
+      } catch {
+        setErrorAviso("No se pudo cambiar el método. Intenta otra vez.")
+        return
+      } finally {
+        setEnviandoAviso(false)
+      }
+    }
+    setCodigoAviso(null)
+    setModo("metodo")
+  }
 
   const activaRanura = ranuras[activa]
   const restanteActivo = activaRanura?.qr ? quedaDe(activaRanura.qr, activaRanura.recibidoEn, ahora) : VIGENCIA_VISIBLE
@@ -617,12 +705,16 @@ export function PagoDividido({
                       <GiroQr tamano={medida.giro} />
                       <strong>Generando QR…</strong>
                     </div>
+                  ) : esActiva && modo !== "qr" ? (
+                    <div className="div-qr-generando" style={{ width: medida.qr, height: medida.qr }} role="status">
+                      <strong>Aviso al celular</strong>
+                    </div>
                   ) : visible && ranura.qr ? (
                     <QrCoDi valor={ranura.qr.qrString} tamano={medida.qr} />
                   ) : (
                     <button className="div-qr-bloqueo" style={{ width: medida.qr, height: medida.qr }} type="button" onClick={() => {
                       if (ranura.error) guardarRanura(indice, { error: "" })
-                      setActiva(indice)
+                      elegirParte(indice)
                       if (ranura.qr && quedaDe(ranura.qr, ranura.recibidoEn, Date.now()) > 0) void generar(indice)
                     }}>
                       <span className="div-qr-candado" aria-hidden="true">
@@ -659,7 +751,13 @@ export function PagoDividido({
           const ranura = ranuras[indice]
           const desglose = textoDesglose(lineasDeCajita(items, reparto, indice))
           const texto = pagados.has(indice)
-            ? `CoDi · ${horaMexico(pago?.datePaid ?? 0)}`
+            ? `${pago?.medio === "efectivo" ? "Efectivo" : "CoDi"} · ${horaMexico(pago?.datePaid ?? 0)}`
+            : indice === activa && modo === "aviso"
+              ? "Aviso al celular"
+              : indice === activa && modo === "metodo"
+                ? "Elige QR o efectivo"
+                : indice === activa && modo === "pedir"
+                  ? "Pidiendo el celular"
             : indice === activa && ranura?.qr
               ? "QR en pantalla"
               : indice === activa && ranura?.generando
@@ -681,6 +779,44 @@ export function PagoDividido({
         <p className="div-fila">
           Faltan <strong>{pesosFijos(faltan)}</strong>
         </p>
+        {avisar && !pagados.has(activa) ? (
+          <div className="div-aviso">
+            {modo === "aviso" && codigoAviso != null ? (
+              <>
+                <p>Te llegó un aviso con el código {codigoAviso} por {pesosFijos(montos[activa] ?? 0)}</p>
+                <button className="boton-principal" type="button" disabled={enviandoAviso} onClick={() => void mandarAviso(null)}>{TEXTO_REENVIAR_AVISO}</button>
+                <button className="n-aviso-enlace" type="button" onClick={() => { setModo("pedir"); setDigitos(""); setErrorAviso(null) }}>{TEXTO_CAMBIAR_NUMERO}</button>
+                <button className="n-aviso-cambiar" type="button" disabled={enviandoAviso} onClick={() => void salirDelAviso()}>{TEXTO_CAMBIAR_METODO}</button>
+              </>
+            ) : modo === "pedir" ? (
+              <form className="n-aviso-panel" onSubmit={(evento) => { evento.preventDefault(); if (numeroCompleto(digitos)) void mandarAviso(digitos) }}>
+                <label className="acceso-campo">
+                  {TEXTO_ETIQUETA_CELULAR}
+                  <span className="acceso-entrada">
+                    <span className="acceso-prefijo">+52</span>
+                    <input inputMode="numeric" autoComplete="tel" value={formatearNumero(digitos)} onChange={(evento) => setDigitos(limitarNumero(evento.target.value))} />
+                  </span>
+                </label>
+                {digitos.length > 0 && !numeroCompleto(digitos) ? <p role="alert">{validarNumero(digitos)}</p> : null}
+                <button className="boton-principal" type="submit" disabled={!numeroCompleto(digitos) || enviandoAviso}>{TEXTO_ENVIAR_AVISO}</button>
+                <button className="n-aviso-cambiar" type="button" disabled={enviandoAviso} onClick={() => void salirDelAviso()}>{TEXTO_CAMBIAR_METODO}</button>
+              </form>
+            ) : modo === "metodo" ? (
+              <>
+                <button className="boton-principal" type="button" onClick={() => { setModo("qr"); setErrorAviso(null) }}>QR CoDi</button>
+                <button className="boton-principal" type="button" disabled={!cobrarEfectivo || enviandoAviso} onClick={() => {
+                  if (!cobrarEfectivo) return
+                  setEnviandoAviso(true)
+                  void cobrarEfectivo(activa).catch(() => setErrorAviso("No se pudo cobrar en efectivo.")).finally(() => setEnviandoAviso(false))
+                }}>Efectivo</button>
+                <button className="n-aviso-enlace" type="button" onClick={() => { setModo("pedir"); setErrorAviso(null) }}>{TEXTO_MANDAR_AVISO}</button>
+              </>
+            ) : (
+              <button className="n-aviso-enlace" type="button" onClick={() => { setModo("pedir"); setErrorAviso(null) }}>{TEXTO_MANDAR_AVISO}</button>
+            )}
+            {errorAviso ? <p role="alert">{errorAviso}</p> : null}
+          </div>
+        ) : null}
         {alUnSoloPago ? (
           <button className="n-vaciar div-un-pago" type="button" disabled={unificando} onClick={alUnSoloPago}>
             {unificando ? "Reuniendo el saldo…" : "Mejor cobrar en un solo pago"}
