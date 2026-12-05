@@ -64,9 +64,26 @@ service cloud.firestore {
         || (resource.data.confirmaciones is list && resource.data.confirmaciones.size() == 0);
     }
 
+    function repartoGuardadoValido(data) {
+      return !('reparto' in data) || (
+        data.reparto is list
+        && data.montos is list
+        && data.reparto.size() == data.montos.size()
+        && data.reparto.size() >= 2
+        && data.reparto.size() <= 20
+        && (!('tipo' in data) || data.tipo != 'libre')
+        && data.reparto[0] is map
+        && data.reparto[0].piezas is list
+        && data.reparto[0].piezas.size() > 0
+        && data.reparto[data.reparto.size() - 1] is map
+        && data.reparto[data.reparto.size() - 1].piezas is list
+        && data.reparto[data.reparto.size() - 1].piezas.size() > 0
+      );
+    }
+
     function camposProtegidos() {
       return !request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny(['montos', 'confirmaciones', 'items', 'total', 'numero', 'tipo', 'concepto', 'numeroProvisional']);
+        .hasAny(['montos', 'confirmaciones', 'items', 'total', 'numero', 'tipo', 'concepto', 'numeroProvisional', 'reparto']);
     }
 
     match /config/{documento} {
@@ -197,6 +214,7 @@ service cloud.firestore {
           && !('confirmaciones' in request.resource.data)
           && (!('metodo' in request.resource.data) || request.resource.data.metodo == null)
           && planValido(request.resource.data)
+          && repartoGuardadoValido(request.resource.data)
           && libreDentroDelTope(request.resource.data);
         allow update: if dueno(uid)
           && cobroIgual()

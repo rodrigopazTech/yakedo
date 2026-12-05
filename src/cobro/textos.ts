@@ -34,3 +34,25 @@ export const TEXTO_FALLO_LIGUE = "No se pudo ligar el pago. Intenta otra vez."
 export const TEXTO_FALLO_SYNC = "No se pudieron guardar todas las ventas. Se reintentan al volver la red."
 export const TEXTO_VENTAS_GUARDADAS = "Las ventas sin internet ya están en el historial."
 export const TEXTO_PROVISIONAL = "Provisional"
+
+/** Dividir por producto. Pendientes de que Rodrigo los apruebe. */
+export const TEXTO_POR_MONTO = "Por monto"
+export const TEXTO_POR_PRODUCTO = "Por producto"
+export const TEXTO_CUANTOS_PAGOS = "¿Cuántos pagos?"
+export const TEXTO_ASIGNAR_AYUDA = "Elige un pago y toca los productos que van ahí. Cada toque manda una pieza."
+export const TEXTO_DEVOLVER_AYUDA = "Toca una pieza dentro del pago para regresarla."
+export const TEXTO_FALTA_ASIGNAR = "Falta asignar productos."
+export const TEXTO_PAGO_VACIO = "Hay un pago vacío. Asigna algo o quítalo."
+export const TEXTO_REVISA_PAGOS = "Revisa los pagos antes de cobrar."
+export const TEXTO_TOCA_ASIGNAR = "Toca para asignar"
+export const TEXTO_PAGO_SIN_PRODUCTOS = "Vacío · toca productos"
+export const TEXTO_LISTO_LINEA = "Listo"
+export const TEXTO_QUITAR_UNO = "Quitar uno"
+
+export function textoQuedan(cantidad: number): string {
+  return cantidad === 1 ? "Queda 1" : `Quedan ${cantidad}`
+}
+
+export function textoEnEstePago(cantidad: number): string {
+  return cantidad === 1 ? "1 en este pago" : `${cantidad} en este pago`
+}

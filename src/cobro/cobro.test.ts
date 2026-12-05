@@ -209,6 +209,74 @@ describe("crear el QR", () => {
     expect(cuerpoTotal.concept).toBe("Yakedo T7")
   })
 
+  it("cobra cada cajita por sus productos y no cuenta dos veces el mismo pago", async () => {
+    const repo = new MemoriaNegocio()
+    repo.sembrarPedido("ana", "p1", {
+      numero: 43,
+      estado: "Pendiente",
+      total: 9000,
+      montos: [6500, 2500],
+      reparto: [[{ linea: 0, cantidad: 2 }, { linea: 1, cantidad: 1 }], [{ linea: 0, cantidad: 1 }]],
+      cobroActivoId: null,
+    })
+    await cuentaActiva(repo)
+    const pey = peyQr({ cuerpo: { id: "qr_caja", qrString: "qr-caja" } })
+    const primera = await crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA, 0)
+    const cuerpo = pey.llamadas[0]?.body as { amount: number; concept: string }
+    expect(cuerpo.amount).toBe(65)
+    expect(cuerpo.concept).toBe("Yakedo T43 QR1 de 2")
+    expect(cuerpo.concept).toBe(conceptoQrDividido(43, 0, 2))
+    expect(await repo.resolverPagoQr("wh_1", pago({
+      codiQrId: primera.codiQrId,
+      amountCentavos: 6500,
+      transactionId: "tx_tacos",
+      metadata: { negocioId: "ana", pedidoId: "p1", cobroId: primera.cobroId },
+    }), AHORA)).toBe("normal")
+    expect(repo.doc("negocios/ana/pedidos/p1")?.estado).toBe("Pendiente")
+    expect(await repo.resolverPagoQr("wh_1", pago({
+      codiQrId: primera.codiQrId,
+      amountCentavos: 6500,
+      transactionId: "tx_tacos",
+      metadata: { negocioId: "ana", pedidoId: "p1", cobroId: primera.cobroId },
+    }), AHORA)).toBe("repetido")
+    expect(await repo.resolverPagoQr("wh_1b", pago({
+      codiQrId: primera.codiQrId,
+      amountCentavos: 6500,
+      transactionId: "tx_tacos",
+      metadata: { negocioId: "ana", pedidoId: "p1", cobroId: primera.cobroId },
+    }), AHORA)).toBe("ya-aplicado")
+    const peyDos = peyQr({ cuerpo: { id: "qr_caja_2", qrString: "qr-caja-2" } })
+    const segunda = await crearCobroQr("ana", "p1", repo, peyDos.cliente, () => AHORA, 1)
+    const cuerpoDos = peyDos.llamadas[0]?.body as { amount: number; concept: string }
+    expect(cuerpoDos.amount).toBe(25)
+    expect(cuerpoDos.concept).toBe("Yakedo T43 QR2 de 2")
+    expect(await repo.resolverPagoQr("wh_2", pago({
+      codiQrId: segunda.codiQrId,
+      amountCentavos: 2500,
+      transactionId: "tx_taco",
+      metadata: { negocioId: "ana", pedidoId: "p1", cobroId: segunda.cobroId },
+    }), AHORA)).toBe("normal")
+    const cerrado = repo.doc("negocios/ana/pedidos/p1")
+    expect(cerrado?.estado).toBe("Pagado")
+    expect(Array.isArray(cerrado?.confirmaciones) ? cerrado.confirmaciones.length : 0).toBe(2)
+  })
+
+  it("al reunir el saldo olvida el reparto por producto", async () => {
+    const repo = new MemoriaNegocio()
+    repo.sembrarPedido("ana", "p1", {
+      numero: 43,
+      estado: "Pendiente",
+      total: 9000,
+      montos: [6500, 2500],
+      reparto: [[{ linea: 0, cantidad: 2 }], [{ linea: 0, cantidad: 1 }]],
+      confirmaciones: [{ monto: 6500, datePaid: AHORA, transactionId: "tx", parte: 0 }],
+      cobroActivoId: null,
+    })
+    const plan = await unificarCobro("ana", "p1", repo, () => AHORA)
+    expect(plan).toEqual({ restante: 2500, montos: [6500, 2500], parte: 1 })
+    expect(repo.doc("negocios/ana/pedidos/p1")?.reparto).toBeUndefined()
+  })
+
   it("no manda la nota del cobro libre como concept y no la pisa", async () => {
     const repo = new MemoriaNegocio()
     repo.sembrarPedido("ana", "p1", {

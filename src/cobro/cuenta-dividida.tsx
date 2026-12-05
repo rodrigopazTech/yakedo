@@ -5,7 +5,38 @@ import marca from "../acceso/activos/icono-yakedo.svg"
 import ayuda from "../negocio/activos/icono-ayuda.svg"
 import iconoReloj from "../negocio/activos/icono-reloj.svg"
 import regresar from "../acceso/activos/icono-regresar.svg"
-import { indicesPagados, MAX_PARTES, repartoIgual, repartoValido, type PartePagada } from "./division.ts"
+import { indicesPagados, MAX_PARTES, repartoIgual, repartoValido, type PartePagada, type PiezaAsignada } from "./division.ts"
+import {
+  agregarCajita,
+  avisoReparto,
+  alcanzaParaProducto,
+  asignarUno,
+  devolverUno,
+  lineasDeCajita,
+  montosDeTablero,
+  planDeTablero,
+  quitarUltimaCajita,
+  tableroVacio,
+  textoDesglose,
+  type AvisoReparto,
+  type Tablero,
+} from "./division-producto.ts"
+import {
+  TEXTO_ASIGNAR_AYUDA,
+  TEXTO_CUANTOS_PAGOS,
+  TEXTO_DEVOLVER_AYUDA,
+  TEXTO_FALTA_ASIGNAR,
+  TEXTO_LISTO_LINEA,
+  TEXTO_PAGO_SIN_PRODUCTOS,
+  TEXTO_PAGO_VACIO,
+  TEXTO_POR_MONTO,
+  TEXTO_POR_PRODUCTO,
+  TEXTO_QUITAR_UNO,
+  TEXTO_REVISA_PAGOS,
+  TEXTO_TOCA_ASIGNAR,
+  textoEnEstePago,
+  textoQuedan,
+} from "./textos.ts"
 import { QrCoDi } from "./qr-imagen.tsx"
 import { LISTA_INICIAL, lineaBancos } from "./bancos.ts"
 import { TEXTO_INDICACION, etiquetaQrParte } from "./vistas.ts"
@@ -31,9 +62,25 @@ function Encabezado({ titulo, detalle, volver, alAjustes }: { titulo: string; de
   )
 }
 
+function Modos({ modo, cambiar }: { modo: "monto" | "producto"; cambiar: (modo: "monto" | "producto") => void }) {
+  return (
+    <div className="div-modos" role="group" aria-label="Cómo dividir">
+      <button type="button" aria-pressed={modo === "monto"} onClick={() => cambiar("monto")}>{TEXTO_POR_MONTO}</button>
+      <button type="button" aria-pressed={modo === "producto"} onClick={() => cambiar("producto")}>{TEXTO_POR_PRODUCTO}</button>
+    </div>
+  )
+}
+
+function textoAviso(aviso: AvisoReparto): string {
+  if (aviso === "falta") return TEXTO_FALTA_ASIGNAR
+  if (aviso === "vacio") return TEXTO_PAGO_VACIO
+  return TEXTO_REVISA_PAGOS
+}
+
 export function DividirMonto({
   total,
   productos,
+  lineas,
   detalle,
   volver,
   empezar,
@@ -41,11 +88,16 @@ export function DividirMonto({
 }: {
   total: number
   productos: number
+  lineas?: { nombre: string; precioCentavos: number; cantidad: number }[]
   detalle?: string
   volver: () => void
-  empezar: (montos: number[]) => Promise<void>
+  empezar: (montos: number[], reparto?: PiezaAsignada[][]) => Promise<void>
   alAjustes?: () => void
 }) {
+  const puedeProducto = alcanzaParaProducto(lineas ?? [])
+  const [modo, setModo] = useState<"monto" | "producto">("monto")
+  const [tablero, setTablero] = useState<Tablero>(() => tableroVacio(lineas?.length ?? 0, 2))
+  const [activa, setActiva] = useState(0)
   const repartir = (n: number) => repartoIgual(total, n).map((m) => (m / 100).toFixed(2))
   const [textos, editar] = useState(() => repartir(2))
   const [ocupado, esperar] = useState(false)
@@ -56,6 +108,32 @@ export function DividirMonto({
   })
   const ultimo = total - montos.reduce((s, m) => s + m, 0)
   montos.push(ultimo)
+  if (puedeProducto && modo === "producto" && lineas) {
+    return (
+      <PantallaProducto
+        total={total}
+        productos={productos}
+        lineas={lineas}
+        detalle={detalle}
+        tablero={tablero}
+        activa={activa}
+        ocupado={ocupado}
+        volver={volver}
+        alAjustes={alAjustes}
+        alMonto={() => setModo("monto")}
+        alTablero={setTablero}
+        alActiva={setActiva}
+        empezar={async (montosPlan, reparto) => {
+          esperar(true)
+          try {
+            await empezar(montosPlan, reparto)
+          } finally {
+            esperar(false)
+          }
+        }}
+      />
+    )
+  }
   return (
     <main className="div-pantalla">
       <section>
@@ -66,7 +144,7 @@ export function DividirMonto({
           alAjustes={alAjustes}
         />
         <div className="div-forma">
-          <strong className="div-modo">Por monto</strong>
+          {puedeProducto ? <Modos modo="monto" cambiar={setModo} /> : <strong className="div-modo">{TEXTO_POR_MONTO}</strong>}
           <div className="div-fila">
             <h2>¿Entre cuántos pagan?</h2>
             <span className="n-paso">
@@ -133,11 +211,169 @@ export function DividirMonto({
   )
 }
 
+function PantallaProducto({
+  total,
+  productos,
+  lineas,
+  detalle,
+  tablero,
+  activa,
+  ocupado,
+  volver,
+  alAjustes,
+  alMonto,
+  alTablero,
+  alActiva,
+  empezar,
+}: {
+  total: number
+  productos: number
+  lineas: { nombre: string; precioCentavos: number; cantidad: number }[]
+  detalle?: string
+  tablero: Tablero
+  activa: number
+  ocupado: boolean
+  volver: () => void
+  alAjustes?: () => void
+  alMonto: () => void
+  alTablero: (tablero: Tablero) => void
+  alActiva: (indice: number) => void
+  empezar: (montos: number[], reparto: PiezaAsignada[][]) => Promise<void>
+}) {
+  const cajitas = tablero[0]?.length ?? 0
+  const piezasTotales = lineas.reduce((suma, linea) => suma + linea.cantidad, 0)
+  const montos = montosDeTablero(lineas, tablero)
+  const aviso = avisoReparto(lineas, tablero)
+  const plan = planDeTablero(lineas, tablero)
+  const tope = Math.min(MAX_PARTES, piezasTotales)
+
+  function sumarCajita() {
+    const siguiente = agregarCajita(tablero)
+    if (!siguiente || cajitas >= tope) return
+    alTablero(siguiente)
+    alActiva((siguiente[0]?.length ?? 1) - 1)
+  }
+
+  function restarCajita() {
+    const siguiente = quitarUltimaCajita(tablero)
+    if (!siguiente) return
+    alTablero(siguiente)
+    alActiva(Math.min(activa, (siguiente[0]?.length ?? 1) - 1))
+  }
+
+  return (
+    <main className="div-pantalla">
+      <section>
+        <Encabezado
+          titulo="Dividir cuenta"
+          detalle={detalle ?? `Ticket actual · ${productos} productos`}
+          volver={volver}
+          alAjustes={alAjustes}
+        />
+        <div className="div-forma">
+          <Modos modo="producto" cambiar={(siguiente) => { if (siguiente === "monto") alMonto() }} />
+          <div className="div-fila">
+            <h2>{TEXTO_CUANTOS_PAGOS}</h2>
+            <span className="n-paso">
+              <button type="button" aria-label="Un pago menos" disabled={cajitas <= 2} onClick={restarCajita}>
+                <Icono nombre="menos" />
+              </button>
+              {cajitas}
+              <button type="button" aria-label="Un pago más" disabled={cajitas >= tope} onClick={sumarCajita}>
+                <Icono nombre="mas" />
+              </button>
+            </span>
+          </div>
+          <p>{TEXTO_ASIGNAR_AYUDA}</p>
+          <p>{TEXTO_DEVOLVER_AYUDA}</p>
+          {lineas.map((linea, indice) => {
+            const usadas = (tablero[indice] ?? []).reduce((suma, cantidad) => suma + cantidad, 0)
+            const libres = linea.cantidad - usadas
+            const enEste = tablero[indice]?.[activa] ?? 0
+            return (
+              <button
+                className="div-producto"
+                type="button"
+                key={`${linea.nombre}-${indice}`}
+                disabled={libres <= 0}
+                aria-label={`Asignar un ${linea.nombre} al pago ${activa + 1}`}
+                onClick={() => {
+                  const siguiente = asignarUno(tablero, indice, activa, linea.cantidad)
+                  if (siguiente) alTablero(siguiente)
+                }}
+              >
+                <span>
+                  <strong>{linea.nombre}</strong>
+                  <small>{pesosFijos(linea.precioCentavos)} c/u · {linea.cantidad} en el ticket</small>
+                </span>
+                <em>{enEste > 0 ? textoEnEstePago(enEste) : TEXTO_TOCA_ASIGNAR}</em>
+                <b>{libres > 0 ? textoQuedan(libres) : TEXTO_LISTO_LINEA}</b>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+      <aside>
+        <h2>Pagos</h2>
+        {montos.map((monto, indice) => {
+          const piezas = lineas.flatMap((linea, lineaIndice) => {
+            const cantidad = tablero[lineaIndice]?.[indice] ?? 0
+            return cantidad > 0 ? [{ nombre: linea.nombre, cantidad, linea: lineaIndice }] : []
+          })
+          return (
+            <div className="div-cajita" data-actual={indice === activa} key={indice}>
+              <button className="div-cajita-elige" type="button" onClick={() => alActiva(indice)}>
+                <strong>Pago {indice + 1}</strong>
+                <b>{pesosFijos(monto)}</b>
+              </button>
+              {piezas.length === 0 ? <small>{TEXTO_PAGO_SIN_PRODUCTOS}</small> : piezas.map((pieza) => (
+                <button
+                  className="div-cajita-linea"
+                  type="button"
+                  key={pieza.linea}
+                  aria-label={`Quitar un ${pieza.nombre} del pago ${indice + 1}`}
+                  onClick={() => {
+                    const siguiente = devolverUno(tablero, pieza.linea, indice)
+                    if (!siguiente) return
+                    alTablero(siguiente)
+                    alActiva(indice)
+                  }}
+                >
+                  <span>{pieza.cantidad} {pieza.nombre}</span>
+                  <span>{TEXTO_QUITAR_UNO}</span>
+                </button>
+              ))}
+            </div>
+          )
+        })}
+        <strong>Total del ticket</strong>
+        <h2 className="div-total">{pesosFijos(total)}</h2>
+        <p>Se cobra un QR por cada pago. Al final se guarda un solo ticket con todos los pagos.</p>
+        <footer>
+          {aviso ? <p role="status">{textoAviso(aviso)}</p> : (
+            <p className="div-fila">Pagos <b>{cajitas}</b></p>
+          )}
+          <button
+            className="boton-principal"
+            type="button"
+            disabled={ocupado || !plan}
+            onClick={() => { if (plan) void empezar(plan.montos, plan.reparto) }}
+          >
+            Empezar a cobrar · {cajitas} pagos
+          </button>
+        </footer>
+      </aside>
+    </main>
+  )
+}
+
 interface Division {
   numero: number
   total: number
   montos: number[]
   confirmadas: PartePagada[]
+  items?: { nombre: string }[]
+  reparto?: PiezaAsignada[][]
 }
 
 export function TicketConsolidado({
@@ -145,6 +381,8 @@ export function TicketConsolidado({
   total,
   montos,
   confirmadas,
+  items,
+  reparto,
   salir,
 }: Division & { salir: () => void }) {
   return (
@@ -157,14 +395,18 @@ export function TicketConsolidado({
           <strong>Ticket {formatoNumero(numero)}</strong>
           <em>Pagado</em>
         </header>
-        {montos.map((m, i) => (
-          <div className="div-recibo" key={i}>
-            <span>Pago {i + 1}</span>
-            <small>{horaMexico(confirmadas[i].datePaid)}</small>
-            <em>CoDi</em>
-            <b>{pesosFijos(m)}</b>
-          </div>
-        ))}
+        {montos.map((m, i) => {
+          const desglose = textoDesglose(lineasDeCajita(items, reparto, i))
+          return (
+            <div className="div-recibo" key={i}>
+              <span>Pago {i + 1}</span>
+              <small>{horaMexico(confirmadas[i].datePaid)}</small>
+              <em>CoDi</em>
+              <b>{pesosFijos(m)}</b>
+              {desglose ? <span className="div-recibo-productos">{desglose}</span> : null}
+            </div>
+          )
+        })}
         <div className="div-fila div-suma">
           <strong>Total</strong>
           <b>{pesosFijos(total)}</b>
@@ -215,6 +457,8 @@ export function PagoDividido({
   total,
   montos,
   confirmadas,
+  items,
+  reparto,
   detalle,
   cobros = [],
   volver,
@@ -331,6 +575,7 @@ export function PagoDividido({
   const hayQrVivo = ranuras.some((ranura) => ranura.qr && quedaDe(ranura.qr, ranura.recibidoEn, ahora) > 0)
   const faltan = montos.reduce((suma, monto, indice) => suma + (pagados.has(indice) ? 0 : monto), 0)
   const conteo = pagados.size
+  const desgloseActivo = textoDesglose(lineasDeCajita(items, reparto, activa))
 
   return (
     <main className="div-pantalla">
@@ -396,6 +641,7 @@ export function PagoDividido({
             <img src={ayuda} alt="" width="20" /> ¿Qué bancos sirven?
           </button>
           <p>{TEXTO_INDICACION}</p>
+          {desgloseActivo ? <p className="div-desglose">{desgloseActivo}</p> : null}
           <div className="div-reloj">
             <div>
               <img src={iconoReloj} alt="" width="32" height="32" />
@@ -411,6 +657,7 @@ export function PagoDividido({
         {montos.map((monto, indice) => {
           const pago = confirmadas.find((item) => (item.parte ?? confirmadas.indexOf(item)) === indice)
           const ranura = ranuras[indice]
+          const desglose = textoDesglose(lineasDeCajita(items, reparto, indice))
           const texto = pagados.has(indice)
             ? `CoDi · ${horaMexico(pago?.datePaid ?? 0)}`
             : indice === activa && ranura?.qr
@@ -425,6 +672,7 @@ export function PagoDividido({
                   Pago {indice + 1} · {pesosFijos(monto)}
                 </strong>
                 <small>{texto}</small>
+                {desglose ? <small>{desglose}</small> : null}
               </div>
               <em data-pagado={pagados.has(indice)}>{pagados.has(indice) ? "Pagado" : "Pendiente"}</em>
             </div>
