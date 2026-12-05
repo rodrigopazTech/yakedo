@@ -28,6 +28,8 @@ describe("layout de celular del flujo de venta", () => {
     expect(nucleo).toContain("Ver ticket")
     expect(nucleo).toContain("n-ticket-abierto")
     expect(nucleo).toContain("Cobro libre")
+    expect(nucleo).toContain("EncabezadoMovil")
+    expect(readFileSync(new URL("../cobro/cuenta-dividida.tsx", import.meta.url), "utf8")).toContain('data-hero')
     expect(nucleo.match(/function enviarAviso|const enviarAviso|async function enviarAviso/g)?.length ?? 0).toBeLessThanOrEqual(1)
     expect(pantallas).toContain("n-aviso-acceso")
     expect(pantallas).toContain("TEXTO_PANEL_AVISO")

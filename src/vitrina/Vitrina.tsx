@@ -1,9 +1,11 @@
 import { useState } from "react"
 import logo from "../acceso/activos/logo-yakedo.svg"
 import marca from "../acceso/activos/icono-yakedo.svg"
-import iconoRegresar from "../acceso/activos/icono-regresar.svg"
 import { LISTA_INICIAL } from "../cobro/bancos.ts"
+import { DividirMonto, PagoDividido } from "../cobro/cuenta-dividida.tsx"
+import type { QrListo } from "../cobro/operaciones.ts"
 import { DialogoAyuda, PantallaQr, PantallaVencido } from "../cobro/pantallas.tsx"
+import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
 import {
   ATAJOS_EFECTIVO,
   TEXTO_CODI_AYUDA,
@@ -20,7 +22,11 @@ import {
 } from "../venta/dominio.ts"
 import { GiroQr, Icono } from "../venta/iconos.tsx"
 
-const PANTALLAS = ["catalogo", "ticket", "metodo", "generando", "qr", "ayuda", "vencido", "yaquedo", "efectivo"] as const
+const PANTALLAS = [
+  "catalogo", "ticket", "metodo", "generando", "qr", "ayuda", "vencido", "yaquedo", "efectivo",
+  "dividir", "dividir-productos", "partes-generando", "partes-activo", "partes-pagado", "partes-bloqueado",
+  "historial", "historial-detalle",
+] as const
 type Pantalla = (typeof PANTALLAS)[number]
 
 const PRODUCTOS = [
@@ -51,6 +57,11 @@ export function Vitrina() {
       ) : null}
       {pantalla === "yaquedo" ? <YaQuedo /> : null}
       {pantalla === "efectivo" ? <Efectivo /> : null}
+      {pantalla === "dividir" || pantalla === "dividir-productos" ? <Dividir inicio={pantalla === "dividir-productos" ? "producto" : "monto"} /> : null}
+      {pantalla === "partes-generando" || pantalla === "partes-activo" || pantalla === "partes-pagado" || pantalla === "partes-bloqueado" ? (
+        <Partes modo={pantalla} />
+      ) : null}
+      {pantalla === "historial" || pantalla === "historial-detalle" ? <Historial detalle={pantalla === "historial-detalle"} /> : null}
     </div>
   )
 }
@@ -113,16 +124,13 @@ function Catalogo({ ticket }: { ticket: boolean }) {
         </div>
       </section>
       <aside className="n-ticket">
-        <header>
-          <button className="n-solo-movil boton-regresar" type="button" aria-label="Regresar">
-            <img src={iconoRegresar} alt="" width={24} height={24} />
-          </button>
-          <div>
-            <h2>Ticket actual</h2>
-            <p>4 productos</p>
-          </div>
-          <button className="n-vaciar" type="button">Vaciar</button>
-        </header>
+        <EncabezadoMovil
+          clase=""
+          titulo="Ticket actual"
+          subtitulo="4 productos"
+          alRegresar={() => undefined}
+          accion={<button className="n-vaciar" type="button">Vaciar</button>}
+        />
         <ul>
           {[["Café americano", 3500, 2], ["Tamal verde", 2200, 1], ["Gordita de chicharrón", 3000, 1]].map(([nombre, precio, cantidad]) => (
             <li key={String(nombre)}>
@@ -158,15 +166,7 @@ function Catalogo({ ticket }: { ticket: boolean }) {
 function Metodo({ generando }: { generando: boolean }) {
   return (
     <main className="n-cobrar">
-      <header className="n-encabezado">
-        <button className="boton-regresar" type="button" aria-label="Regresar al ticket">
-          <img src={iconoRegresar} alt="" width={22} height={22} />
-        </button>
-        <div>
-          <h1>Cobrar</h1>
-          <p>Ticket #0043 · 4 productos</p>
-        </div>
-      </header>
+      <EncabezadoMovil titulo="Cobrar" subtitulo="Ticket #0043 · 4 productos" etiqueta="Regresar al ticket" alRegresar={() => undefined} />
       <p className="n-total-cobrar"><span>Total a cobrar</span><strong>$122.00</strong></p>
       <div className="n-metodos">
         <button className={generando ? "n-metodo n-metodo-espera" : "n-metodo"} type="button">
@@ -241,15 +241,7 @@ function Efectivo() {
   return (
     <main className="n-efectivo">
       <section>
-        <header className="n-encabezado">
-          <button className="boton-regresar" type="button" aria-label="Regresar">
-            <img src={iconoRegresar} alt="" width={22} height={22} />
-          </button>
-          <div>
-            <h1>Cobro en efectivo</h1>
-            <p>Ticket #0043 · Total $122.00</p>
-          </div>
-        </header>
+        <EncabezadoMovil titulo="Cobro en efectivo" subtitulo="Ticket #0043 · Total $122.00" alRegresar={() => undefined} />
         <h2>¿Cuánto te dio el cliente?</h2>
         <p className="n-monto">$200 <small>MXN</small></p>
         <div className="n-atajos">
@@ -271,6 +263,135 @@ function Efectivo() {
         <small>{TEXTO_CONFIRMAR_HISTORIAL}</small>
         <button className="boton-principal" type="button">{etiquetaConfirmarEfectivo(12200)}</button>
       </aside>
+    </main>
+  )
+}
+
+const LINEAS = [
+  { nombre: "Café americano", precioCentavos: 3500, cantidad: 2 },
+  { nombre: "Tamal verde", precioCentavos: 2200, cantidad: 1 },
+  { nombre: "Gordita de chicharrón", precioCentavos: 3000, cantidad: 1 },
+]
+
+function Dividir({ inicio }: { inicio: "monto" | "producto" }) {
+  return (
+    <DividirMonto
+      total={12200}
+      productos={4}
+      lineas={LINEAS}
+      detalle="Ticket #0043 · 4 productos"
+      modoInicial={inicio}
+      volver={() => undefined}
+      empezar={async () => undefined}
+    />
+  )
+}
+
+function qrDe(parte: number): QrListo {
+  const ahora = Date.now()
+  return {
+    cobroId: `parte-${parte}`,
+    codiQrId: "",
+    qrString: "yakedo-codi-ticket-0043",
+    creadoEn: ahora,
+    venceEn: ahora + 220_000,
+    horaServidor: ahora,
+    otroCobro: false,
+    total: parte === 2 ? 4066 : 4067,
+    numero: 43,
+  }
+}
+
+function Partes({ modo }: { modo: "partes-generando" | "partes-activo" | "partes-pagado" | "partes-bloqueado" }) {
+  const montos = [4067, 4067, 4066]
+  return (
+    <PagoDividido
+      numero={43}
+      total={12200}
+      montos={montos}
+      confirmadas={modo === "partes-pagado" ? [{ monto: 4067, datePaid: Date.now() - 60_000, transactionId: "banco", parte: 0 }] : []}
+      detalle="Ticket #0043 · $122.00"
+      preparar={modo !== "partes-bloqueado"}
+      volver={() => undefined}
+      bancos={() => undefined}
+      vencer={async () => ({ estado: "vencido" })}
+      generar={(parte) => (modo === "partes-generando" ? new Promise<QrListo>(() => undefined) : Promise.resolve(qrDe(parte)))}
+      alUnSoloPago={() => undefined}
+    />
+  )
+}
+
+function Historial({ detalle }: { detalle: boolean }) {
+  const filas = [
+    ["11:22", "Ticket #0043", "2× Café americano", "$70", "Pagado"],
+    ["11:05", "Ticket #0042", "1× Tamal verde", "$22", "Pagado"],
+    ["10:41", "Ticket #0041", "1× Gordita de chicharrón", "$30", "Pagado en efectivo"],
+  ]
+  return (
+    <main className="n-historial">
+      <section>
+        <EncabezadoMovil titulo="Historial" subtitulo="Cafetería La Esquina" etiqueta="Catálogo" alRegresar={() => undefined} />
+        <div className="n-fechas">
+          {["Hoy", "Ayer", "Sáb 14", "Vie 13"].map((dia, indice) => (
+            <button key={dia} type="button" aria-pressed={indice === 0}>{dia}</button>
+          ))}
+          <label>
+            Elegir fecha
+            <input type="date" readOnly value="2026-12-05" />
+          </label>
+        </div>
+        <div className="n-metricas">
+          <article><span>Vendido hoy</span><strong>$324</strong><small>4 tickets</small></article>
+          <article><span>CoDi</span><strong>$217</strong><small>2 pagos</small></article>
+          <article><span>Efectivo cobrado hoy</span><strong>$107</strong><small>2 pagos</small></article>
+          <article><span>Pendiente</span><strong>$0</strong><small>0 pedidos · no suma</small></article>
+        </div>
+        <h2>Hoy · sábado 5 de diciembre</h2>
+        <ul className="n-tickets">
+          {filas.map(([hora, ticket, resumen, monto, estado]) => (
+            <li key={ticket}>
+              <button type="button" aria-pressed={detalle && ticket === "Ticket #0043"}>
+                <span>{hora}</span>
+                <span><strong>{ticket}</strong><small>{resumen}</small></span>
+                <em>CoDi</em>
+                <strong>{monto}</strong>
+                <em data-estado="Pagado">{estado}</em>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {detalle ? (
+        <aside className="n-detalle">
+          <EncabezadoMovil titulo="Historial" subtitulo="Cafetería La Esquina" etiqueta="Historial" alRegresar={() => undefined} />
+          <header>
+            <h2>Ticket #0037</h2>
+            <em data-estado="Pagado">Pagado</em>
+          </header>
+          <p>Lun 16 nov · 11:22 · Pagado con CoDi a las 11:31</p>
+          <ul>
+            <li><span>1×</span><span>Capuchino</span><strong>$45</strong></li>
+          </ul>
+          <p className="n-detalle-total"><span>Total</span><strong>$45.00</strong></p>
+          <div>
+            <h3>Intentos de cobro</h3>
+            <ul>
+              <li>
+                <span>11:22</span>
+                <span>QR en pantalla</span>
+                <span>Venció 11:28</span>
+                <em>Pendiente</em>
+              </li>
+              <li>
+                <span>11:28</span>
+                <span>QR en pantalla</span>
+                <span>Pagado 11:31</span>
+                <em>Pagado</em>
+              </li>
+            </ul>
+          </div>
+        </aside>
+      ) : null}
     </main>
   )
 }

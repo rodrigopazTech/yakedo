@@ -30,6 +30,7 @@ import {
   tomarConsecutivo,
 } from "../cobro/almacen-tablet.ts"
 import { HojaLigarPagos, PantallaSinRed, QrEnTicket } from "../cobro/pantalla-sin-internet.tsx"
+import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
 import {
   faltaSincronizar,
   qrVigente,
@@ -1609,19 +1610,18 @@ export function Nucleo({
 
       {vista === "cobrar" && cobrarVista && pedidoCobro ? (
         <main className="n-cobrar">
-          <header className="n-encabezado">
-            <button className="boton-regresar" type="button" aria-label="Regresar al ticket" onClick={regresarAlTicket}>
-              <img src={iconoRegresar} alt="" width={22} height={22} />
-            </button>
-            <div>
-              <h1>{cobrarVista.titulo}</h1>
-              <p>{cobrarVista.subtitulo}</p>
-              {cobrarVista.despues ? <p>{cobrarVista.despues}</p> : null}
-            </div>
-            <button className="n-icono n-ajustes-cobro" type="button" aria-label="Ajustes" onClick={alAjustes}>
-              <Icono nombre="ajustes" tamano={24} />
-            </button>
-          </header>
+          <EncabezadoMovil
+            titulo={cobrarVista.titulo}
+            subtitulo={cobrarVista.subtitulo}
+            etiqueta="Regresar al ticket"
+            alRegresar={regresarAlTicket}
+            accion={
+              <button className="n-icono n-ajustes-cobro" type="button" aria-label="Ajustes" onClick={alAjustes}>
+                <Icono nombre="ajustes" tamano={24} />
+              </button>
+            }
+          />
+          {cobrarVista.despues ? <p className="n-cobrar-despues">{cobrarVista.despues}</p> : null}
           <p className="n-total-cobrar"><span>{cobrarVista.totalEtiqueta}</span><strong>{cobrarVista.total}</strong></p>
           <div className="n-metodos">
             <button className={creandoQr ? "n-metodo n-metodo-espera" : "n-metodo"} type="button" disabled={creandoQr} onClick={() => { setRecibido(0); setTeclas(""); setVista("efectivo") }}>
@@ -1654,15 +1654,11 @@ export function Nucleo({
       {vista === "efectivo" && pedidoCobro && cambio ? (
         <main className="n-efectivo">
           <section>
-            <header className="n-encabezado">
-              <button className="boton-regresar" type="button" aria-label="Regresar" onClick={() => setVista(ventaLocal ? "sin-red" : "cobrar")}>
-                <img src={iconoRegresar} alt="" width={22} height={22} />
-              </button>
-              <div>
-                <h1>Cobro en efectivo</h1>
-                <p>Ticket {pedidoCobro.numeroProvisional ?? formatoNumero(pedidoCobro.numero)} · Total {pesosFijos(pedidoCobro.total)}</p>
-              </div>
-            </header>
+            <EncabezadoMovil
+              titulo="Cobro en efectivo"
+              subtitulo={`Ticket ${pedidoCobro.numeroProvisional ?? formatoNumero(pedidoCobro.numero)} · Total ${pesosFijos(pedidoCobro.total)}`}
+              alRegresar={() => setVista(ventaLocal ? "sin-red" : "cobrar")}
+            />
             <h2>¿Cuánto te dio el cliente?</h2>
             <p className="n-monto">{pesos(recibido)} <small>MXN</small></p>
             <div className="n-atajos">
@@ -1789,16 +1785,7 @@ export function Nucleo({
       {vista === "historial" ? (
         <main className="n-historial">
           <section>
-            <header className="n-encabezado">
-              <button className="boton-regresar" type="button" onClick={() => setVista("venta")}>
-                <img src={iconoRegresar} alt="" width={22} height={22} />
-                Catálogo
-              </button>
-              <div>
-                <h1>Historial</h1>
-                <p>{nombre}</p>
-              </div>
-            </header>
+            <EncabezadoMovil titulo="Historial" subtitulo={nombre} etiqueta="Catálogo" alRegresar={() => setVista("venta")} />
             <div className="n-fechas">
               {[0, 1, 2, 3].map((diasAtras) => {
                 const instante = ahora - diasAtras * 86_400_000
@@ -1845,7 +1832,7 @@ export function Nucleo({
               ))}
             </ul>
           </section>
-          {detalle ? <Detalle pedido={detalle} ahora={Date.now()} alCancelar={() => setDialogoCancelar(detalle)} /> : null}
+          {detalle ? <Detalle pedido={detalle} ahora={Date.now()} subtitulo={nombre} alCerrar={() => setDetalleId(null)} alCancelar={() => setDialogoCancelar(detalle)} /> : null}
         </main>
       ) : null}
 
@@ -2045,16 +2032,13 @@ function Ticket({
 }) {
   return (
     <aside className="n-ticket">
-      <header>
-        <button className="n-solo-movil boton-regresar" type="button" aria-label="Regresar" onClick={alCerrar}>
-          <img src={iconoRegresar} alt="" width={24} height={24} />
-        </button>
-        <div>
-          <h2>{ticket.titulo}</h2>
-          <p>{ticket.piezas}</p>
-        </div>
-        {!ticket.vacio ? <button className="n-vaciar" type="button" onClick={alVaciar}>Vaciar</button> : null}
-      </header>
+      <EncabezadoMovil
+        clase=""
+        titulo={ticket.titulo}
+        subtitulo={ticket.piezas}
+        alRegresar={alCerrar}
+        accion={!ticket.vacio ? <button className="n-vaciar" type="button" onClick={alVaciar}>Vaciar</button> : null}
+      />
       {ticket.vacio ? (
         <div className="n-ticket-vacio">
           <span><Icono nombre="ticket" tamano={32} /></span>
@@ -2197,12 +2181,13 @@ function DialogoSimple({
   )
 }
 
-function Detalle({ pedido, ahora, alCancelar }: { pedido: PedidoLeido; ahora: number; alCancelar: () => void }) {
+function Detalle({ pedido, ahora, subtitulo, alCerrar, alCancelar }: { pedido: PedidoLeido; ahora: number; subtitulo?: string; alCerrar?: () => void; alCancelar: () => void }) {
   const bloqueo = textoBloqueoCancelar(pedido, ahora)
   const cobro = pedido.cobros[0]
   const pago = cobro?.pagos.find((item) => item.tipo === "normal")
   return (
     <aside className="n-detalle">
+      {alCerrar ? <EncabezadoMovil titulo="Historial" subtitulo={subtitulo} etiqueta="Historial" alRegresar={alCerrar} /> : null}
       <header>
         <h2>Ticket {formatoNumero(pedido.numero)}</h2>
         <em data-estado={filaConPagoNoEsperado(pedido) ? "Aviso" : pedido.estado}>{filaConPagoNoEsperado(pedido) ? "pago no esperado" : textoEstado(pedido, ahora)}</em>

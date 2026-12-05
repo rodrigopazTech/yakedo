@@ -27,7 +27,7 @@ El núcleo de venta vive en `Nucleo`, `pantallas` de cobro y `estilos.css`. El c
 ## Risks / Trade-offs
 
 - [Otra rama quite el `min-width` con otras reglas] → El corte queda en 840 px y el `min-width: 0` solo vive en ese media query, para poder fusionar sin pelear el escritorio.
-- [«Dividir cuenta» no está en los frames de celular] → En celular se oculta la fila del ticket. En tablet sigue.
+- [El frame 243:730 vuelve a mostrar «Dividir cuenta»] → En celular se ve ese botón y se oculta «Cobro libre» del ticket, porque ya está en la fila de accesos. En tablet siguen los dos.
 - [La advertencia larga del QR no está en el frame 236:162] → Sigue en la pantalla, debajo de la indicación, porque la spec de cobro la exige. Puede hacer falta un poco de scroll vertical.
 - [Las pastillas de acceso miden 40 px en Figma] → En código el mínimo es 44 px.
 

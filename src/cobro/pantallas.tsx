@@ -24,7 +24,7 @@ import {
 } from "./vistas.ts"
 import { GiroQr, Icono } from "../venta/iconos.tsx"
 import { etiquetaLibre, formatoNumero, pesos, type PedidoLeido } from "../venta/dominio.ts"
-import iconoRegresar from "../acceso/activos/icono-regresar.svg"
+import iconoChevron from "../acceso/activos/icono-chevron.svg"
 import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
 
 export function PantallaQr({
@@ -144,7 +144,8 @@ export function PantallaQr({
                   <p className="n-qr-advierte">{vista.advertencia}</p>
                   <button className="n-qr-enlace n-ayuda-fila" type="button" onClick={alAyuda}>
                     <Icono nombre="ayuda" />
-                    {vista.ayuda}
+                    <span>{vista.ayuda}</span>
+                    <img className="n-ayuda-chevron" src={iconoChevron} alt="" width={20} height={20} />
                   </button>
                 </>
               ) : null}
@@ -200,16 +201,7 @@ export function PantallaVencido({
   const vista = vistaVencido(totalCentavos, numero)
   return (
     <main className="n-qr n-vencido">
-      <header className="n-encabezado">
-        <button className="boton-regresar" type="button" onClick={alCarrito}>
-          <img src={iconoRegresar} alt="" width={22} height={22} />
-          {vista.regresar}
-        </button>
-        <div>
-          <h1>{vista.titulo}</h1>
-          <p>{vista.subtitulo}</p>
-        </div>
-      </header>
+      <EncabezadoMovil titulo={vista.titulo} subtitulo={vista.subtitulo} etiqueta={vista.regresar} alRegresar={alCarrito} />
       <span className="n-alerta" aria-hidden="true">!</span>
       <h2>{vista.vencido}</h2>
       <p>{vista.apoyo}</p>

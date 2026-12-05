@@ -1545,12 +1545,20 @@ button.ajustes-fila {
   gap: 8px;
 }
 
+.n-ticket header h1,
 .n-ticket header h2 {
   margin: 0;
   font-size: 24px;
   font-weight: 700;
   line-height: 32px;
   letter-spacing: -0.24px;
+}
+
+.n-ticket .encabezado-movil-regresar,
+.n-detalle .encabezado-movil,
+.n-cobrar .encabezado-movil-etiqueta,
+.n-efectivo .encabezado-movil-etiqueta {
+  display: none;
 }
 
 .n-vaciar {
@@ -4493,7 +4501,8 @@ button.ajustes-fila {
   }
 
   .n-encabezado.encabezado-movil,
-  .div-encabezado.encabezado-movil {
+  .div-encabezado.encabezado-movil,
+  .n-ticket .encabezado-movil {
     flex-wrap: nowrap;
     align-items: center;
     height: 64px;
@@ -4511,7 +4520,8 @@ button.ajustes-fila {
   }
 
   .n-encabezado.encabezado-movil .encabezado-movil-regresar,
-  .div-encabezado.encabezado-movil .encabezado-movil-regresar {
+  .div-encabezado.encabezado-movil .encabezado-movil-regresar,
+  .n-ticket .encabezado-movil .encabezado-movil-regresar {
     flex: 0 0 44px;
     width: 44px;
     height: 44px;
@@ -4741,7 +4751,8 @@ button.ajustes-fila {
   display: none;
 }
 
-.n-ayuda-fila svg {
+.n-ayuda-fila svg,
+.n-ayuda-chevron {
   display: none;
 }
 
@@ -4753,9 +4764,13 @@ button.ajustes-fila {
 
   .n-venta,
   .n-efectivo,
-  .n-cobrar,
   .n-historial,
-  .n-libre-pantalla {
+  .n-libre-pantalla,
+  .n-cobrar,
+  .n-cobrar:not(.n-sin-red),
+  .div-pantalla {
+    min-width: 0;
+    width: 100%;
     min-height: 0;
     height: 100%;
   }
@@ -4912,32 +4927,44 @@ button.ajustes-fila {
     margin-left: auto;
   }
 
+  .n-ticket .encabezado-movil-regresar,
+  .n-detalle .encabezado-movil,
   .n-solo-movil {
     display: inline-flex;
   }
 
+  .n-ticket-abierto .n-ticket {
+    padding: 0 0 16px;
+  }
+
+  .n-ticket ul,
+  .n-ticket footer,
+  .n-ticket .div-acciones,
+  .n-ticket-vacio {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .n-ticket li div > p:last-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 148px;
+    align-items: center;
+  }
+
+  .n-ticket .n-paso {
+    display: grid;
+    grid-template-columns: 44px 36px 44px;
+    justify-items: center;
+    align-items: center;
+    width: 148px;
+  }
+
   .n-ticket .div-acciones {
-    display: none;
+    display: flex;
+    justify-content: center;
   }
 
-  .n-app .boton-regresar {
-    width: 48px;
-    min-width: 48px;
-    height: 48px;
-    padding: 0;
-    gap: 0;
-    border: 0;
-    background: transparent;
-    font-size: 0;
-  }
-
-  .n-app .boton-regresar img {
-    width: 24px;
-    height: 24px;
-  }
-
-  .n-qr-ver-ticket,
-  .n-ajustes-cobro {
+  .n-ticket .div-acciones button:nth-child(2) {
     display: none;
   }
 
@@ -5032,16 +5059,19 @@ button.ajustes-fila {
   }
 
   .n-qr {
-    height: 100%;
-    overflow: hidden;
-    padding: 0 16px 12px;
+    height: auto;
+    min-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0 0 12px;
   }
 
   .n-qr-cuerpo {
+    flex: none;
     align-items: center;
     gap: 8px;
     width: 100%;
-    overflow: auto;
+    overflow: visible;
   }
 
   .n-qr-principal,
@@ -5053,25 +5083,29 @@ button.ajustes-fila {
   .n-qr-cuerpo .n-qr-caja,
   .n-qr-cuerpo .n-qr-hueco,
   .n-qr-cuerpo .n-aviso-llego { order: 2; }
-  .n-qr-cuerpo .n-qr-linea { order: 3; }
-  .n-qr-cuerpo .n-bancos-enlace { order: 4; }
+  .n-qr-cuerpo .n-reloj { order: 3; }
+  .n-qr-cuerpo .n-qr-linea { order: 4; }
+  .n-qr-cuerpo .n-bancos-enlace { order: 5; }
   .n-qr-cuerpo .n-qr-indica,
-  .n-qr-cuerpo .n-qr-nota { order: 5; }
-  .n-qr-cuerpo .n-qr-advierte { order: 6; }
-  .n-qr-cuerpo .n-reloj { order: 7; }
+  .n-qr-cuerpo .n-qr-nota { order: 6; }
+  .n-qr-cuerpo .n-qr-advierte { order: 7; }
   .n-qr-cuerpo .n-ayuda-fila { order: 8; }
   .n-qr-cuerpo .n-aviso-acceso { order: 9; }
   .n-qr-cuerpo .n-aviso-panel { order: 10; }
 
-  .n-qr-caja,
+  .n-qr-principal .n-qr-caja,
   .n-qr-hueco {
-    width: 220px;
-    height: 220px;
+    flex: 0 0 auto;
+    width: min(220px, calc(100vw - 64px)) !important;
+    height: min(220px, calc(100vw - 64px)) !important;
+    min-width: min(220px, calc(100vw - 64px));
+    min-height: min(220px, calc(100vw - 64px));
   }
 
-  .n-qr .n-total-cobrar strong {
-    font-size: 56px;
-    line-height: 64px;
+  .n-qr-principal .n-qr-caja img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
 
   .n-qr-linea,
@@ -5098,19 +5132,30 @@ button.ajustes-fila {
   .n-ayuda-fila {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
+    justify-content: flex-start;
+    gap: 12px;
     width: 100%;
     min-height: 56px;
+    padding: 8px 12px;
     border: 1.5px solid var(--color-borde-fuerte);
     border-radius: 12px;
     background: #fff;
     font-size: 16px;
     font-weight: 600;
+    line-height: 24px;
+    text-align: left;
   }
 
-  .n-ayuda-fila svg {
+  .n-ayuda-fila span {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .n-ayuda-fila svg,
+  .n-ayuda-chevron {
     display: block;
+    flex: 0 0 auto;
   }
 
   .n-aviso-acceso {
@@ -5200,5 +5245,165 @@ button.ajustes-fila {
 
   .n-yaquedo .boton-principal {
     width: min(358px, 100%);
+  }
+
+  .div-pantalla:has(.div-forma) {
+    height: 100%;
+    overflow: hidden;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .div-pantalla:has(.div-forma) > section {
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .div-forma {
+    padding: 0 16px 16px;
+  }
+
+  .div-modos {
+    width: 100%;
+  }
+
+  .div-mosaico {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding-bottom: 8px;
+  }
+
+  .div-pantalla aside {
+    padding: 8px 16px 16px;
+    gap: 8px;
+    border: 0;
+  }
+
+  .div-pantalla aside .div-un-pago {
+    min-height: 56px;
+  }
+
+  .div-mosaico > strong { order: 1; text-align: center; }
+  .div-progreso { order: 2; }
+  .div-qrs { order: 3; }
+  .div-reloj { order: 4; width: 100%; }
+
+  .div-bancos,
+  .div-desglose,
+  .div-mosaico > p,
+  .div-mosaico > .n-vaciar {
+    display: none;
+  }
+
+  .div-qr[data-hero="no"] {
+    display: none !important;
+  }
+
+  .div-qr[data-hero="si"] {
+    width: min(100%, 280px) !important;
+    margin-right: auto;
+    margin-left: auto;
+  }
+
+  .div-qr .n-qr-caja,
+  .div-qr-generando,
+  .div-qr-bloqueo,
+  .div-qr-pagado {
+    flex-shrink: 0;
+    width: min(220px, calc(100vw - 64px)) !important;
+    height: min(220px, calc(100vw - 64px)) !important;
+  }
+
+  .div-pantalla aside > h2 {
+    display: none;
+  }
+
+  .div-parte {
+    cursor: pointer;
+  }
+
+  .n-historial {
+    flex-direction: column;
+    height: 100%;
+    overflow: auto;
+  }
+
+  .n-historial section,
+  .n-tickets,
+  .n-tickets li,
+  .n-tickets button {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .n-tickets button > span {
+    min-width: 0;
+  }
+
+  .n-fechas,
+  .n-metricas {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .n-fechas button,
+  .n-fechas label {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .n-detalle div li {
+    flex-wrap: nowrap;
+  }
+
+  .n-detalle div li span {
+    white-space: nowrap;
+  }
+
+  .n-metricas article {
+    flex: 0 0 150px;
+  }
+
+  .n-historial > section > h2 {
+    margin-right: 16px;
+    margin-left: 16px;
+  }
+
+  .n-tickets {
+    padding: 0 16px 24px;
+  }
+
+  .n-tickets button {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "hora texto monto"
+      "hora texto estado";
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 2px;
+  }
+
+  .n-tickets button > span:first-child { grid-area: hora; }
+  .n-tickets button > span:nth-child(2) { grid-area: texto; }
+  .n-tickets button > em:not([data-estado]) { display: none; }
+  .n-tickets button > strong { grid-area: monto; justify-self: end; }
+  .n-tickets button > em[data-estado] { grid-area: estado; justify-self: end; }
+
+  .n-detalle {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    flex: none;
+    width: 100%;
+    border: 0;
+    background: var(--color-superficie);
+  }
+
+  .n-detalle .encabezado-movil {
+    display: flex;
   }
 }
