@@ -29,7 +29,7 @@ export const TEXTO_TICKET_LISTO = "Todo listo para vender."
 export const TEXTO_TICKET_TOCA = "Toca la foto de un producto para agregarlo. Toca otra vez para sumar uno más."
 export const TEXTO_SIN_PRODUCTOS = "Sin productos"
 export const TEXTO_EFECTIVO_AYUDA = "Captura cuánto te dan y te decimos el cambio."
-export const TEXTO_CODI_AYUDA = "Tu cliente lo escanea desde la app de su banco."
+export const TEXTO_CODI_AYUDA = "Tu cliente escanea el QR con la app de su banco."
 export const TEXTO_SIN_COMISION = "Sin comisión"
 export const TEXTO_CODI_PRIMERA = "Se activa cuando tu cuenta quede lista."
 export const TEXTO_CODI_TRAMITE = "CoDi sigue apagado hasta que tu cuenta nueva quede activa."
@@ -537,7 +537,11 @@ export function totalesDelDia(pedidos: PedidoLeido[], dia: string): TotalesDia {
     const confirmaciones = pedido.confirmaciones ?? []
     if (pedido.estado === "Pendiente") totales.pendiente += pedido.total - confirmaciones.reduce((s, p) => s + p.monto, 0)
     for (const parte of confirmaciones) {
-      if (fechaEnMexico(parte.datePaid) === dia) {
+      if (fechaEnMexico(parte.datePaid) !== dia) continue
+      if (parte.medio === "efectivo") {
+        totales.efectivo += parte.monto
+        totales.pagosEfectivo += 1
+      } else {
         totales.codi += parte.monto
         totales.pagosCodi += 1
       }
@@ -545,7 +549,7 @@ export function totalesDelDia(pedidos: PedidoLeido[], dia: string): TotalesDia {
     if (pedido.estado === "Pagado" && pedido.pagadoEn !== null && fechaEnMexico(pedido.pagadoEn) === dia) {
       totales.vendido += pedido.total
       totales.tickets += 1
-      if (pedido.metodo === "efectivo") {
+      if (pedido.metodo === "efectivo" && !pedido.montos) {
         totales.efectivo += pedido.total
         totales.pagosEfectivo += 1
       }

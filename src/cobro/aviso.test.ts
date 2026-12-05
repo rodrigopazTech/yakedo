@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { MemoriaNegocio } from "../negocio/dominio/memoria.ts"
 import { recibirEvento } from "../negocio/dominio/operaciones.ts"
 import { crearClientePey, PEY_BASE } from "../negocio/dominio/pey.ts"
-import { etiquetaIntento, pastillaIntento, type CobroLeido } from "../venta/dominio.ts"
+import { etiquetaIntento, pastillaIntento, totalesDelDia, type CobroLeido, type PedidoLeido } from "../venta/dominio.ts"
 import {
   CAMPO_TELEFONO_PN,
   codigoAviso,
@@ -10,7 +11,7 @@ import {
   leerPagoPn,
   leerTransaccionConsultada,
 } from "./aviso.ts"
-import { crearCobroPn, crearCobroQr, vencerReloj } from "./operaciones.ts"
+import { cambiarMetodoAviso, cobrarParteEfectivo, crearCobroPn, crearCobroQr, vencerReloj } from "./operaciones.ts"
 import { EXPIRACION_QR } from "./pey-qr.ts"
 import { VIGENCIA_MS } from "./reloj.ts"
 import { TEXTO_FALLO_AVISO, TEXTO_INTENTO_AVISO, TEXTO_METODO_AVISO, fraseAvisoActivo, textoAvisoLlego } from "./textos.ts"
@@ -54,6 +55,9 @@ function peyPn(opciones?: { consulta?: unknown; status?: number }) {
     if ((opciones?.status ?? 200) >= 400) return new Response("no", { status: opciones?.status })
     if (url.includes("/codi/pn")) {
       return new Response(JSON.stringify({ transactionId: `tx_${llamadas.length}`, codiId: "codi_1" }))
+    }
+    if (url.includes("/codi/qr")) {
+      return new Response(JSON.stringify({ id: `qr_${llamadas.length}`, qrString: "cadena-qr" }))
     }
     return new Response(JSON.stringify(opciones?.consulta ?? { id: "tx_1", status: "PENDING" }))
   }
@@ -185,7 +189,7 @@ describe("aviso al celular", () => {
 
   it("los textos no dicen dígitos, notificación ni el celular completo", () => {
     const llego = textoAvisoLlego(47, "$122.00")
-    expect(llego).toBe("Te llegó un aviso con el código 47 por $122.00")
+    expect(llego).toBe("Le mandamos un aviso con el código 47 por $122.00")
     expect(fraseAvisoActivo("6:00")).toContain("aviso")
     expect(`${llego} ${TEXTO_FALLO_AVISO} ${TEXTO_INTENTO_AVISO} ${TEXTO_METODO_AVISO}`).not.toMatch(/dígito|notificaci|5512345678/i)
     const cobro: CobroLeido = {
@@ -198,5 +202,160 @@ describe("aviso al celular", () => {
     }
     expect(etiquetaIntento(cobro, AHORA)).toBe("Se reemplazó")
     expect(pastillaIntento(cobro, AHORA)).toBe("Reemplazado")
+  })
+
+  it("al cambiar de método consulta la transacción, vence el aviso y deja crear el QR", async () => {
+    const repo = new MemoriaNegocio()
+    pedidoPendiente(repo)
+    await cuentaActiva(repo)
+    const pey = peyPn({ consulta: { id: "tx_1", status: "PENDING" } })
+    const aviso = await crearCobroPn("ana", "p1", "5512345678", repo, pey.cliente, () => AHORA, () => 0.47)
+    const cambio = await cambiarMetodoAviso("ana", "p1", repo, pey.cliente, () => AHORA + 5_000)
+    expect(cambio.estado).toBe("vencido")
+    expect(pey.llamadas.at(-1)?.url).toBe("https://api.pey.mx/transaction/tx_1")
+    expect(pey.llamadas.some((llamada) => /cancel|void|abort/i.test(llamada.url))).toBe(false)
+    expect((await repo.leerPedidoCobro("ana", "p1"))?.cobroActivoId).toBeNull()
+    expect((await repo.leerCobroQr("ana", "p1", aviso.cobroId))?.estado).toBe("vencido")
+    const qr = await crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA + 6_000)
+    expect(qr.total).toBe(12200)
+    expect((await repo.leerPedidoCobro("ana", "p1"))?.estado).toBe("Pendiente")
+  })
+
+  it("si Pey ya cobró el aviso, cambiar de método cierra la venta y no abre otro cobro", async () => {
+    const repo = new MemoriaNegocio()
+    pedidoPendiente(repo)
+    await cuentaActiva(repo)
+    const pey = peyPn({
+      consulta: { id: "tx_1", status: "PAID", datePaid: Math.floor((AHORA + 4_000) / 1000), amount: 122 },
+    })
+    await crearCobroPn("ana", "p1", "5512345678", repo, pey.cliente, () => AHORA, () => 0.47)
+    const cambio = await cambiarMetodoAviso("ana", "p1", repo, pey.cliente, () => AHORA + 4_000)
+    expect(cambio.estado).toBe("pagado")
+    expect((await repo.leerPedidoCobro("ana", "p1"))?.estado).toBe("Pagado")
+    await expect(crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA + 5_000)).rejects.toThrow(/pendiente/)
+  })
+
+  it("un aviso vencido que se paga tarde cierra el ticket una sola vez", async () => {
+    const repo = new MemoriaNegocio()
+    pedidoPendiente(repo)
+    await cuentaActiva(repo)
+    const pey = peyPn({ consulta: { id: "tx_1", status: "PENDING" } })
+    const aviso = await crearCobroPn("ana", "p1", "5512345678", repo, pey.cliente, () => AHORA, () => 0.47)
+    await cambiarMetodoAviso("ana", "p1", repo, pey.cliente, () => AHORA + 5_000)
+    const evento = JSON.stringify({
+      type: "codi.pn.payment_received",
+      transactionId: "tx_1",
+      amount: 122,
+      datePaid: Math.floor((AHORA + 8_000) / 1000),
+      metadata: { negocioId: "ana", pedidoId: "p1", cobroId: aviso.cobroId },
+    })
+    expect(await recibirEvento("msg_tarde", evento, repo, AHORA + 8_000)).toBe("normal")
+    expect(await recibirEvento("msg_tarde", evento, repo, AHORA + 9_000)).toBe("repetido")
+    const pedido = await repo.leerPedidoCobro("ana", "p1")
+    expect(pedido?.estado).toBe("Pagado")
+    expect(pedido?.total).toBe(12200)
+  })
+
+  it("si ya se cobró en efectivo, el aviso tardío queda como pago duplicado en el historial", async () => {
+    const repo = new MemoriaNegocio()
+    pedidoPendiente(repo)
+    await cuentaActiva(repo)
+    const pey = peyPn({ consulta: { id: "tx_1", status: "PENDING" } })
+    const aviso = await crearCobroPn("ana", "p1", "5512345678", repo, pey.cliente, () => AHORA, () => 0.47)
+    await cambiarMetodoAviso("ana", "p1", repo, pey.cliente, () => AHORA + 5_000)
+    expect(await repo.cobrarEfectivoMemoria("ana", "p1", 12200, AHORA + 6_000)).toBe("pagado")
+    const evento = JSON.stringify({
+      type: "codi.pn.payment_received",
+      transactionId: "tx_1",
+      amount: 122,
+      datePaid: Math.floor((AHORA + 8_000) / 1000),
+      metadata: { negocioId: "ana", pedidoId: "p1", cobroId: aviso.cobroId },
+    })
+    expect(await recibirEvento("msg_dup", evento, repo, AHORA + 8_000)).toBe("duplicado")
+    const pedido = repo.doc("negocios/ana/pedidos/p1")
+    expect(pedido?.estado).toBe("Pagado")
+    expect(pedido?.metodo).toBe("efectivo")
+    expect(pedido?.total).toBe(12200)
+    const intento: CobroLeido = {
+      id: aviso.cobroId,
+      creadoEn: AHORA,
+      venceEn: AHORA + VIGENCIA_MS,
+      estado: "vencido",
+      medio: "aviso",
+      pagos: [{ id: "msg_dup", tipo: "duplicado", monto: 12200, datePaid: AHORA + 8_000, transactionId: "tx_1" }],
+    }
+    expect(etiquetaIntento(intento, AHORA + 8_000)).toBe("Pago duplicado")
+    expect(pastillaIntento(intento, AHORA + 8_000)).toBe("Pago duplicado")
+    const guardado = repo.doc(`negocios/ana/pedidos/p1/cobros/${aviso.cobroId}/pagos/msg_dup`)
+    expect(guardado?.tipo).toBe("duplicado")
+  })
+
+  it("en la cuenta dividida suelta el aviso de una parte y cobra esa parte con QR o efectivo", async () => {
+    const repo = new MemoriaNegocio()
+    repo.sembrarPedido("ana", "p1", {
+      numero: 43,
+      estado: "Pendiente",
+      total: 12200,
+      montos: [6100, 6100],
+      cobroActivoId: null,
+    })
+    await cuentaActiva(repo)
+    const pey = peyPn({ consulta: { id: "tx_1", status: "PENDING" } })
+    const aviso = await crearCobroPn("ana", "p1", "5512345678", repo, pey.cliente, () => AHORA, () => 0.47, 0)
+    expect(pey.llamadas[0]?.body).toMatchObject({ amount: 61, phoneNumber: "5512345678" })
+    const otra = await crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA + 1_000, 1)
+    expect((await repo.leerPedidoCobro("ana", "p1"))?.cobros.find((cobro) => cobro.id === otra.cobroId)?.estado).toBe("activo")
+    expect((await cambiarMetodoAviso("ana", "p1", repo, pey.cliente, () => AHORA + 2_000, 0)).estado).toBe("vencido")
+    const qr = await crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA + 3_000, 0)
+    expect(qr.total).toBe(6100)
+    expect(await cobrarParteEfectivo("ana", "p1", 0, repo, () => AHORA + 4_000)).toBe("parcial")
+    const pedido = repo.doc("negocios/ana/pedidos/p1")
+    const confirmaciones = pedido?.confirmaciones as { parte: number; medio: string; monto: number }[]
+    expect(confirmaciones).toEqual([expect.objectContaining({ parte: 0, medio: "efectivo", monto: 6100 })])
+    expect(pedido?.estado).toBe("Pendiente")
+    expect(pedido?.total).toBe(12200)
+    expect((await repo.leerCobroQr("ana", "p1", aviso.cobroId))?.estado).toBe("vencido")
+  })
+
+  it("muestra cambiar de método en el aviso y deja el enlace con menos peso", () => {
+    const pantalla = readFileSync(new URL("./pantallas.tsx", import.meta.url), "utf8")
+    const nucleo = readFileSync(new URL("../venta/Nucleo.tsx", import.meta.url), "utf8")
+    const estilos = readFileSync(new URL("../estilos.css", import.meta.url), "utf8")
+    expect(pantalla).toContain("TEXTO_CAMBIAR_METODO")
+    expect(pantalla).toContain("n-aviso-cambiar")
+    expect(pantalla).toContain("TEXTO_MANDAR_AVISO")
+    expect(nucleo).toContain("n-aviso-enlace")
+    expect(estilos).toContain(".n-aviso-cambiar")
+    expect(estilos).toContain(".n-aviso-enlace")
+    expect(`${pantalla} ${nucleo}`).not.toMatch(/dígito|notificaci/i)
+  })
+
+  it("no suma dos veces un ticket con efectivo y CoDi en partes distintas", () => {
+    const pedido: PedidoLeido = {
+      id: "p",
+      numero: 43,
+      tipo: "venta",
+      concepto: null,
+      items: [],
+      total: 12200,
+      estado: "Pagado",
+      creadoEn: AHORA,
+      pagadoEn: AHORA,
+      canceladoEn: null,
+      metodo: "codi",
+      efectivo: null,
+      cobroActivoId: null,
+      cobros: [],
+      montos: [6100, 6100],
+      confirmaciones: [
+        { monto: 6100, datePaid: AHORA, transactionId: null, parte: 0, medio: "efectivo" },
+        { monto: 6100, datePaid: AHORA, transactionId: "tx", parte: 1, medio: "codi" },
+      ],
+    }
+    const totales = totalesDelDia([pedido], "2026-11-22")
+    expect(totales.vendido).toBe(12200)
+    expect(totales.efectivo).toBe(6100)
+    expect(totales.codi).toBe(6100)
+    expect(totales.tickets).toBe(1)
   })
 })

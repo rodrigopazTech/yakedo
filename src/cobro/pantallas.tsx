@@ -1,10 +1,12 @@
 import { formatearNumero, limitarNumero, numeroCompleto, validarNumero } from "../acceso/numero.ts"
 import type { ListaBancos } from "./bancos.ts"
 import {
+  TEXTO_CAMBIAR_METODO,
   TEXTO_CAMBIAR_NUMERO,
   TEXTO_ENVIAR_AVISO,
   TEXTO_ETIQUETA_CELULAR,
   TEXTO_MANDA_CELULAR,
+  TEXTO_MANDAR_AVISO,
   TEXTO_PANEL_AVISO,
   TEXTO_REENVIAR_AVISO,
 } from "./textos.ts"
@@ -43,6 +45,8 @@ export function PantallaQr({
   alReenviarAviso,
   alCambiarNumero,
   alVolverAviso,
+  alAbrirAviso,
+  alCambiarMetodo,
   alDigitos,
   alRegresar,
   alVerTicket,
@@ -67,11 +71,14 @@ export function PantallaQr({
     error: string | null
     codigo: number | null
     bloqueado: boolean
+    abierto: boolean
   } | null
   alEnviarAviso?: () => void
   alReenviarAviso?: () => void
   alCambiarNumero?: () => void
   alVolverAviso?: () => void
+  alAbrirAviso?: () => void
+  alCambiarMetodo?: () => void
   alDigitos?: (digitos: string) => void
   alRegresar: () => void
   alVerTicket: () => void
@@ -82,8 +89,13 @@ export function PantallaQr({
   const avance = Math.max(0, Math.min(100, (restanteMs / 360_000) * 100))
   const hayCodigo = aviso?.codigo != null
   const avisoActivo = hayCodigo && !aviso?.cambiando
-  const captura = aviso != null && !avisoActivo
+  const captura = aviso != null && !avisoActivo && (aviso.abierto || aviso.cambiando)
   const incompleto = captura && aviso.digitos.length > 0 && !numeroCompleto(aviso.digitos)
+  const cambiarMetodo = (
+    <button className="n-aviso-cambiar" type="button" disabled={aviso?.enviando} onClick={alCambiarMetodo}>
+      {TEXTO_CAMBIAR_METODO}
+    </button>
+  )
   return (
     <main className="n-qr">
       <EncabezadoMovil
@@ -103,6 +115,8 @@ export function PantallaQr({
             <p className="n-aviso-llego">{textoDelAviso(aviso.codigo ?? 0, totalCentavos)}</p>
           ) : qrString ? (
             <QrCoDi valor={qrString} />
+          ) : captura ? (
+            <p className="n-aviso-llego">{TEXTO_MANDA_CELULAR}</p>
           ) : (
             <div className="n-qr-hueco" role="status">
               <GiroQr tamano={80} />
@@ -110,17 +124,20 @@ export function PantallaQr({
               <span>Esto tarda unos segundos.</span>
             </div>
           )}
-          <div className={hayCodigo || qrString ? "n-reloj" : "n-reloj n-qr-atenuado"} aria-live="polite">
-            <strong>{vista.reloj}</strong>
-            <span> para pagar · vence {vista.vence}</span>
-            <i style={{ width: `${avance}%` }} />
-          </div>
+          {hayCodigo || qrString || !captura ? (
+            <div className={hayCodigo || qrString ? "n-reloj" : "n-reloj n-qr-atenuado"} aria-live="polite">
+              <strong>{vista.reloj}</strong>
+              <span> para pagar · vence {vista.vence}</span>
+              <i style={{ width: `${avance}%` }} />
+            </div>
+          ) : null}
         </section>
-        <aside className={hayCodigo || qrString ? "n-qr-guia" : "n-qr-guia n-qr-atenuado"}>
+        <aside className={hayCodigo || qrString || captura ? "n-qr-guia" : "n-qr-guia n-qr-atenuado"}>
           {avisoActivo ? (
             <div className="n-aviso-panel">
               <button className="boton-principal" type="button" disabled={aviso.enviando} onClick={alReenviarAviso}>{TEXTO_REENVIAR_AVISO}</button>
               <button className="n-qr-enlace" type="button" onClick={alCambiarNumero}>{TEXTO_CAMBIAR_NUMERO}</button>
+              {cambiarMetodo}
               {aviso.error ? <p className="n-qr-advierte">{aviso.error}</p> : null}
               <p className="n-qr-advierte">{vista.advertencia}</p>
             </div>
@@ -130,6 +147,9 @@ export function PantallaQr({
                 <>
                   <p className="n-qr-linea">{vista.linea}</p>
                   <button className="n-qr-enlace" type="button" onClick={alBancos}>{vista.bancos}</button>
+                  {!captura && aviso ? (
+                    <button className="n-aviso-enlace" type="button" onClick={alAbrirAviso}>{TEXTO_MANDAR_AVISO}</button>
+                  ) : null}
                   <p className="n-qr-indica">{vista.indicacion}</p>
                   {vista.mismo ? <p className="n-qr-nota">{vista.mismo}</p> : null}
                   {vista.otro ? <p className="n-qr-nota">{vista.otro}</p> : null}
@@ -137,7 +157,7 @@ export function PantallaQr({
                   <button className="n-qr-enlace" type="button" onClick={alAyuda}>{vista.ayuda}</button>
                 </>
               ) : null}
-              {captura ? (
+              {captura && aviso ? (
                 <form className="n-aviso-panel" onSubmit={(evento) => { evento.preventDefault(); alEnviarAviso?.() }}>
                   <strong>{TEXTO_PANEL_AVISO}</strong>
                   <p>{TEXTO_MANDA_CELULAR}</p>
@@ -157,6 +177,7 @@ export function PantallaQr({
                   {incompleto ? <p className="n-qr-advierte">{validarNumero(aviso.digitos)}</p> : null}
                   {aviso.error ? <p className="n-qr-advierte">{aviso.error}</p> : null}
                   <button className="boton-principal" type="submit" disabled={!numeroCompleto(aviso.digitos) || aviso.enviando || aviso.bloqueado}>{TEXTO_ENVIAR_AVISO}</button>
+                  {cambiarMetodo}
                   {aviso.cambiando ? <button className="n-qr-enlace" type="button" onClick={alVolverAviso}>{TEXTO_VOLVER}</button> : null}
                 </form>
               ) : null}

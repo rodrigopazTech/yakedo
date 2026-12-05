@@ -67,6 +67,7 @@ export function leerConfirmaciones(valor: unknown): PartePagada[] {
     datePaid: millis(pago.datePaid),
     transactionId: typeof pago.transactionId === "string" ? pago.transactionId : null,
     ...(typeof pago.parte === "number" ? { parte: pago.parte } : {}),
+    ...(pago.medio === "efectivo" || pago.medio === "codi" ? { medio: pago.medio } : {}),
   }))
 }
 

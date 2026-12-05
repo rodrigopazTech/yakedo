@@ -37,6 +37,8 @@ export const TEXTO_FALLO_SYNC = "No se pudieron guardar todas las ventas. Se rei
 export const TEXTO_VENTAS_GUARDADAS = "Las ventas sin internet ya están en el historial."
 export const TEXTO_PROVISIONAL = "Provisional"
 
+export const TEXTO_CAMBIAR_METODO = "Cambiar método de pago"
+export const TEXTO_MANDAR_AVISO = "Mandar aviso al celular"
 export const TEXTO_PANEL_AVISO = "¿No puede escanear?"
 export const TEXTO_MANDA_CELULAR = "Mándale el cobro a su celular."
 export const TEXTO_ETIQUETA_CELULAR = "Número de celular"
@@ -52,7 +54,7 @@ export const TEXTO_REEMPLAZADO = "Se reemplazó"
 export const TEXTO_PASTILLA_REEMPLAZADO = "Reemplazado"
 
 export function textoAvisoLlego(codigo: number, monto: string): string {
-  return `Te llegó un aviso con el código ${codigo} por ${monto}`
+  return `Le mandamos un aviso con el código ${codigo} por ${monto}`
 }
 
 export function fraseAvisoActivo(cuenta: string): string {

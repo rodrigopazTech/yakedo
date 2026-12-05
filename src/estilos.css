@@ -2591,6 +2591,55 @@ button.ajustes-fila {
   border: 1.5px solid var(--color-borde);
 }
 
+.n-aviso-cambiar {
+  width: 100%;
+  height: 48px;
+  border: 1.5px solid var(--color-borde-fuerte);
+  border-radius: 12px;
+  background: var(--color-superficie);
+  color: var(--color-tinta);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.n-aviso-cambiar:disabled {
+  color: var(--color-tinta-suave);
+  cursor: not-allowed;
+}
+
+.n-aviso-enlace,
+.n-cobrar .n-aviso-enlace {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-tinta-suave);
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.n-cobrar .n-aviso-enlace,
+.div-aviso .n-aviso-enlace {
+  align-self: center;
+}
+
+.n-qr-guia .n-aviso-enlace {
+  align-self: flex-start;
+  margin-top: 0;
+  padding: 0;
+}
+
+.div-aviso {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
 .n-aviso-llego {
   max-width: 360px;
   margin: 0;
@@ -3973,6 +4022,7 @@ button.ajustes-fila {
   height: 72px;
   place-items: center;
   border-radius: 20px;
+  background: var(--color-superficie-suave);
 }
 
 .n-metodo-espera {
@@ -4191,15 +4241,16 @@ button.ajustes-fila {
   .n-historial,
   .n-producto,
   .n-editar,
-  .n-libre-pantalla,
-  .n-cobrar:not(.n-sin-red) {
+  .n-libre-pantalla {
     min-width: 1280px;
   }
 
   .n-app:has(.n-yaquedo),
   .n-app:has(.div-pantalla),
   .n-app:has(.n-sin-red),
-  .n-app:has(.n-qr) {
+  .n-app:has(.n-qr),
+  .n-app:has(.n-cobrar) {
+    min-width: 0;
     overflow-x: hidden;
   }
 
@@ -4460,6 +4511,10 @@ button.ajustes-fila {
     align-items: center;
   }
 
+  .n-aviso-panel .n-qr-enlace {
+    align-self: center;
+  }
+
   .div-pantalla {
     grid-template-columns: minmax(0, 1fr);
     height: auto;
@@ -4490,6 +4545,24 @@ button.ajustes-fila {
     height: auto;
     min-height: 72px;
     flex-wrap: wrap;
+  }
+
+  .n-cobrar {
+    min-height: 0;
+    height: auto;
+    padding-bottom: 24px;
+  }
+
+  .n-metodos {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: min(400px, calc(100% - 32px));
+  }
+
+  .n-cobrar .n-metodo {
+    width: 100%;
+    height: auto;
+    min-height: 160px;
   }
 
   .n-encabezado.encabezado-movil,
