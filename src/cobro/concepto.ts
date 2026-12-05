@@ -51,8 +51,8 @@ export function conceptoQrDividido(numero: number, parte: number, total: number)
 }
 
 /**
- * Aviso push, para cuando exista. La palabra va sin acento a propósito.
- * Ejemplo: `Yakedo T43 codigo 47`. Este issue no llama a POST /codi/pn.
+ * Aviso push. La palabra va sin acento a propósito.
+ * Ejemplo: `Yakedo T43 codigo 47`. El alta del aviso usa este texto.
  */
 export function conceptoAviso(numero: number, codigo: number): string {
   return sanitizarConcepto(`Yakedo T${digitos(numero)} codigo ${digitos(codigo)}`)

@@ -1,5 +1,6 @@
 import type { EstadoCuentaPey } from "./cuenta.ts"
 import { esEstadoPey } from "./cuenta.ts"
+import { cuerpoCrearPn, leerAvisoCreado, leerTransaccionConsultada, type AvisoCreado, type SolicitudPn } from "../../cobro/aviso.ts"
 import {
   cuerpoCrearQr,
   deduplicarPagos,
@@ -50,6 +51,8 @@ export interface ClientePey {
   consultarQr(codiQrId: string): Promise<QrConsultado>
   /** Todas las páginas de pagos de un QR fijo. Deduplica por `transactionId`. */
   listarPagosDeQr(codiQrId: string): Promise<PagoListadoQr[]>
+  crearAviso(solicitud: SolicitudPn): Promise<AvisoCreado>
+  consultarTransaccion(transactionId: string): Promise<QrConsultado>
 }
 
 function comoObjeto(valor: unknown): Record<string, unknown> {
@@ -212,6 +215,20 @@ export function crearClientePey(opciones: {
         token = leida.nextToken
       }
       return deduplicarPagos(pagos)
+    },
+    async crearAviso(solicitud) {
+      const json = await llamar("/codi/pn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cuerpoCrearPn(solicitud)),
+      })
+      const aviso = leerAvisoCreado(json)
+      if (!aviso) throw new ErrorPey(200, "Pey no devolvió el aviso.")
+      return aviso
+    },
+    async consultarTransaccion(transactionId) {
+      const json = await llamar(`/transaction/${encodeURIComponent(transactionId)}`, { method: "GET" })
+      return leerTransaccionConsultada(json)
     },
   }
 }

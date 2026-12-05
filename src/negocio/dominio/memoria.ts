@@ -1,6 +1,6 @@
 import { aplicarPago, type Registro, type TxCobro } from "../../cobro/resolucion.ts"
 import { indicesPagados, type PartePagada } from "../../cobro/division.ts"
-import type { CobroGuardado, CobroNuevo, PedidoParaCobro } from "../../cobro/modelo.ts"
+import { cobroSigueVigente, type AvisoNuevo, type CobroGuardado, type CobroNuevo, type PedidoParaCobro } from "../../cobro/modelo.ts"
 import type { PagoQr } from "../../cobro/pey-qr.ts"
 import { codiDisponible, siguienteCuenta, type CuentaDocumento, type EstadoCuentaPey, type NegocioGuardado, type Privado } from "./cuenta.ts"
 import type { AltaPersistida, EstadoLocal, NuevaPersistida, RepositorioNegocio, ResultadoEstado } from "./repositorio.ts"
@@ -141,6 +141,9 @@ export class MemoriaNegocio implements RepositorioNegocio {
         qrString: typeof datos.qrString === "string" ? datos.qrString : null,
         parte: typeof datos.parte === "number" ? datos.parte : null,
         monto: typeof datos.monto === "number" ? datos.monto : 0,
+        medio: datos.medio === "aviso" ? "aviso" as const : "qr" as const,
+        codigo: typeof datos.codigo === "number" ? datos.codigo : null,
+        transactionId: typeof datos.transactionId === "string" ? datos.transactionId : null,
       }))
     const estado = pedido.estado
     return {
@@ -170,6 +173,14 @@ export class MemoriaNegocio implements RepositorioNegocio {
         pagadas.has(datos.parte))) {
       throw new Error("La cuenta cambió. Retoma el cobro vigente.")
     }
+    const prefijoCobros = `${base}/cobros/`
+    const hayAviso = [...this.docs.entries()].some(([ruta, cobro]) =>
+      ruta.startsWith(prefijoCobros) && !ruta.slice(prefijoCobros.length).includes("/") &&
+      cobro.medio === "aviso" && cobroSigueVigente(
+        typeof cobro.estado === "string" ? cobro.estado : "activo",
+        typeof cobro.venceEn === "number" ? cobro.venceEn : 0,
+        datos.creadoEn,
+      ))
     this.docs.set(`${base}/cobros/${datos.cobroId}`, {
       ...(datos.parte !== undefined ? { parte: datos.parte } : {}),
       codiQrId: datos.codiQrId,
@@ -177,7 +188,7 @@ export class MemoriaNegocio implements RepositorioNegocio {
       monto: datos.monto,
       creadoEn: datos.creadoEn,
       venceEn: datos.venceEn,
-      estado: "activo",
+      estado: hayAviso ? "abandonado" : "activo",
       pagosResumen: [],
     })
     this.docs.set(`cobrosQr/${datos.codiQrId}`, {
@@ -185,25 +196,67 @@ export class MemoriaNegocio implements RepositorioNegocio {
       pedidoId: datos.pedidoId,
       cobroId: datos.cobroId,
     })
-    if (datos.seguirActivo && pedido.estado === "Pendiente") {
+    if (datos.seguirActivo && pedido.estado === "Pendiente" && !hayAviso) {
       this.docs.set(base, { ...pedido, cobroActivoId: datos.cobroId })
     }
+  }
+
+  async guardarCobroAviso(datos: AvisoNuevo): Promise<void> {
+    const base = `negocios/${datos.uid}/pedidos/${datos.pedidoId}`
+    const pedido = this.docs.get(base)
+    if (!pedido || pedido.estado !== "Pendiente") throw new Error("Pedido cerrado")
+    const prefijo = `${base}/cobros/`
+    for (const [ruta, cobro] of [...this.docs.entries()]) {
+      if (!ruta.startsWith(prefijo) || ruta.slice(prefijo.length).includes("/")) continue
+      if (cobro.estado === "pagado") continue
+      this.docs.set(ruta, { ...cobro, estado: "abandonado" })
+    }
+    this.docs.set(`${prefijo}${datos.cobroId}`, {
+      medio: "aviso",
+      transactionId: datos.transactionId,
+      codiId: datos.codiId,
+      codigo: datos.codigo,
+      monto: datos.monto,
+      creadoEn: datos.creadoEn,
+      venceEn: datos.venceEn,
+      estado: "activo",
+      pagosResumen: [],
+    })
+    this.docs.set(`cobrosPn/${datos.transactionId}`, {
+      negocioId: datos.uid,
+      pedidoId: datos.pedidoId,
+      cobroId: datos.cobroId,
+      telefono: datos.telefono,
+    })
+    this.docs.set(base, { ...(this.docs.get(base) ?? {}), cobroActivoId: datos.cobroId })
+  }
+
+  async leerTelefonoAviso(transactionId: string): Promise<string | null> {
+    const datos = this.docs.get(`cobrosPn/${transactionId}`)
+    return typeof datos?.telefono === "string" ? datos.telefono : null
   }
 
   async leerCobroQr(uid: string, pedidoId: string, cobroId: string): Promise<CobroGuardado | null> {
     const pedido = await this.leerPedidoCobro(uid, pedidoId)
     const datos = this.docs.get(`negocios/${uid}/pedidos/${pedidoId}/cobros/${cobroId}`)
-    if (!pedido || !datos || typeof datos.codiQrId !== "string" || typeof datos.qrString !== "string") return null
+    if (!pedido || !datos) return null
+    const medio = datos.medio === "aviso" ? "aviso" : "qr"
+    const transactionId = typeof datos.transactionId === "string" ? datos.transactionId : null
+    if (medio === "qr" && (typeof datos.codiQrId !== "string" || typeof datos.qrString !== "string")) return null
+    if (medio === "aviso" && !transactionId) return null
     return {
       id: cobroId,
-      codiQrId: datos.codiQrId,
-      qrString: datos.qrString,
+      codiQrId: typeof datos.codiQrId === "string" ? datos.codiQrId : "",
+      qrString: typeof datos.qrString === "string" ? datos.qrString : "",
       monto: typeof datos.monto === "number" ? datos.monto : pedido.total,
       creadoEn: typeof datos.creadoEn === "number" ? datos.creadoEn : 0,
       venceEn: typeof datos.venceEn === "number" ? datos.venceEn : 0,
       estado: typeof datos.estado === "string" ? datos.estado : "activo",
       pedidoId,
       numero: pedido.numero,
+      medio,
+      codigo: typeof datos.codigo === "number" ? datos.codigo : null,
+      transactionId,
     }
   }
 
@@ -227,7 +280,7 @@ export class MemoriaNegocio implements RepositorioNegocio {
         if (!clave.startsWith(prefijo) || clave.slice(prefijo.length).includes("/")) continue
         const vence = typeof cobro.venceEn === "number" ? cobro.venceEn : Number.POSITIVE_INFINITY
         const estado = typeof cobro.estado === "string" ? cobro.estado : "activo"
-        if (estado !== "pagado" && estado !== "vencido" && vence > ahora) throw new Error("Hay un cobro activo")
+        if (cobroSigueVigente(estado, vence, ahora)) throw new Error("Hay un cobro activo")
       }
       const copia: Registro = { ...pedido, ...(montos ? { montos } : {}) }
       if (!montos) delete copia.montos
@@ -240,7 +293,7 @@ export class MemoriaNegocio implements RepositorioNegocio {
     await this.enTransaccion(async (tx) => {
       const ruta = `negocios/${uid}/pedidos/${pedidoId}/cobros/${cobroId}`
       const cobro = await tx.leer(ruta)
-      if (!cobro || cobro.estado === "pagado") return
+      if (!cobro || cobro.estado === "pagado" || cobro.estado === "abandonado") return
       tx.fusionar(ruta, { estado: "vencido" })
     })
   }

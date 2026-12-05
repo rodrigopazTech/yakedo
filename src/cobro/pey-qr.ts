@@ -71,6 +71,8 @@ export interface PagoQr {
   /** Clave de rastreo del pago listado. El webhook no la trae en la raíz. */
   trackingKey?: string | null
   metadata: { negocioId: string | null; pedidoId: string | null; cobroId: string | null }
+  /** El webhook push lo marca. El QR lo deja vacío. */
+  origen?: "pn"
 }
 
 export function pesosPey(centavos: number): number {

@@ -1,6 +1,7 @@
 import { entidadPey, MAX_NOMBRE, MAX_NOMBRE_LEGAL, TEXTO_CLABE_IGUAL, TEXTO_CLABE_REPETIDA, TEXTO_PEY_ALTA, type TipoPersona } from "./alta.ts"
 import { revisarClabe } from "./clabe.ts"
 import { tramiteAbierto, type BloqueCuenta, type CuentaDocumento } from "./cuenta.ts"
+import { leerPagoPn } from "../../cobro/aviso.ts"
 import { leerPagoQr } from "../../cobro/pey-qr.ts"
 import { ErrorPey, leerEventoPey, type ClientePey, type SolicitudCuenta } from "./pey.ts"
 import type { RepositorioNegocio } from "./repositorio.ts"
@@ -244,6 +245,11 @@ export async function recibirEvento(
   }
   if (evento.tipo === "codi.qr.payment_received") {
     const pago = leerPagoQr(json)
+    if (!pago) return "incompleto"
+    return repo.resolverPagoQr(id, pago, ahora)
+  }
+  if (evento.tipo === "codi.pn.payment_received") {
+    const pago = leerPagoPn(json)
     if (!pago) return "incompleto"
     return repo.resolverPagoQr(id, pago, ahora)
   }

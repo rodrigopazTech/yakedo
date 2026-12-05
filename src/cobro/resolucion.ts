@@ -44,6 +44,7 @@ function decidir(
   estado: string,
   resumen: ResumenPago[],
   pago: PagoQr,
+  forzarNoEsperado = false,
 ): "normal" | "duplicado" | "no-esperado" | "ya-aplicado" {
   if (pago.transactionId && resumen.some((item) => item.transactionId === pago.transactionId)) {
     return "ya-aplicado"
@@ -57,7 +58,12 @@ function decidir(
   }
   if (estado === "Cancelado") return "no-esperado"
   if (estado === "Pagado") return "duplicado"
+  if (forzarNoEsperado) return "no-esperado"
   return "normal"
+}
+
+function tipoEvento(pago: PagoQr): string {
+  return pago.origen === "pn" ? "codi.pn.payment_received" : "codi.qr.payment_received"
 }
 
 function tipoGuardado(decision: "normal" | "duplicado" | "no-esperado"): "normal" | "duplicado" | "no_esperado" {
@@ -65,7 +71,7 @@ function tipoGuardado(decision: "normal" | "duplicado" | "no-esperado"): "normal
 }
 
 function dejarSinAsignar(tx: TxCobro, webhookId: string, pago: PagoQr, ahora: number): void {
-  tx.escribir(`webhooks/${webhookId}`, { tipo: "codi.qr.payment_received", resultado: "sin-asignar" })
+  tx.escribir(`webhooks/${webhookId}`, { tipo: tipoEvento(pago), resultado: "sin-asignar" })
   tx.escribir(`pagosSinAsignar/${webhookId}`, {
     codiQrId: pago.codiQrId,
     amountCentavos: pago.amountCentavos,
@@ -101,6 +107,12 @@ export async function aplicarPago(
     pedidoId = texto(indice?.pedidoId)
     cobroId = texto(indice?.cobroId)
   }
+  if ((!negocioId || !pedidoId || !cobroId) && pago.transactionId) {
+    const indice = await tx.leer(`cobrosPn/${pago.transactionId}`)
+    negocioId = negocioId ?? texto(indice?.negocioId)
+    pedidoId = pedidoId ?? texto(indice?.pedidoId)
+    cobroId = cobroId ?? texto(indice?.cobroId)
+  }
   if (!negocioId || !pedidoId || !cobroId) {
     negocioId = pago.metadata.negocioId
     pedidoId = pago.metadata.pedidoId
@@ -133,8 +145,11 @@ export async function aplicarPago(
   }
   const yaCubierta = typeof parte === "number" && pagadas.has(parte)
   const mismaTransaccion = pago.transactionId && confirmadas.some(p => p.transactionId === pago.transactionId)
-  const decision = mismaTransaccion ? "ya-aplicado" : decidir(yaCubierta ? "Pagado" : estado, resumenDe(cobro.pagosResumen), pago)
-  tx.escribir(`webhooks/${webhookId}`, { tipo: "codi.qr.payment_received", resultado: decision })
+  const abandonado = cobro.estado === "abandonado"
+  const decision = mismaTransaccion
+    ? "ya-aplicado"
+    : decidir(yaCubierta ? "Pagado" : estado, resumenDe(cobro.pagosResumen), pago, abandonado && estado === "Pendiente")
+  tx.escribir(`webhooks/${webhookId}`, { tipo: tipoEvento(pago), resultado: decision })
   if (decision === "ya-aplicado") return decision
 
   const guardado = tipoGuardado(decision)

@@ -520,7 +520,7 @@ export function PagoDividido({
       let cambio = false
       const siguiente = actual.map((ranura, indice) => {
         if (ranura.qr || pagados.has(indice)) return ranura
-        const cobro = cobros.find((item) => item.parte === indice && item.qrString && item.estado !== "pagado" && item.estado !== "vencido" && item.venceEn > Date.now())
+        const cobro = cobros.find((item) => item.parte === indice && item.qrString && item.estado !== "pagado" && item.estado !== "vencido" && item.estado !== "abandonado" && item.venceEn > Date.now())
         if (!cobro?.qrString) return ranura
         cambio = true
         return {

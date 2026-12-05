@@ -347,7 +347,7 @@ function leerPago(id: string, datos: Record<string, unknown>): PagoLeido {
 }
 
 function estadoCobro(valor: unknown): CobroLeido["estado"] {
-  return valor === "pagado" || valor === "vencido" || valor === "activo" ? valor : "activo"
+  return valor === "pagado" || valor === "vencido" || valor === "activo" || valor === "abandonado" ? valor : "activo"
 }
 
 function estadoPedido(valor: unknown): EstadoPedido {
@@ -375,6 +375,8 @@ export function cobroDesdeDatos(id: string, datos: Record<string, unknown>, pago
     qrString: typeof datos.qrString === "string" ? datos.qrString : null,
     codiQrId: typeof datos.codiQrId === "string" ? datos.codiQrId : null,
     parte: typeof datos.parte === "number" ? datos.parte : null,
+    medio: datos.medio === "aviso" ? "aviso" : "qr",
+    codigo: typeof datos.codigo === "number" ? datos.codigo : null,
   }
 }
 

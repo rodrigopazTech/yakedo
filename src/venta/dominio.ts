@@ -1,4 +1,5 @@
 import type { CuentaDividida } from "../cobro/division.ts"
+import { TEXTO_PASTILLA_REEMPLAZADO, TEXTO_REEMPLAZADO } from "../cobro/textos.ts"
 
 /** Catálogo, ticket, efectivo, estados e historial. Sin llamadas a Pey. */
 
@@ -309,11 +310,13 @@ export interface CobroLeido {
   id: string
   creadoEn: number
   venceEn: number
-  estado: "activo" | "vencido" | "pagado"
+  estado: "activo" | "vencido" | "pagado" | "abandonado"
   pagos: PagoLeido[]
   qrString?: string | null
   codiQrId?: string | null
   parte?: number | null
+  medio?: "qr" | "aviso"
+  codigo?: number | null
 }
 
 export interface PedidoLeido extends CuentaDividida {
@@ -342,7 +345,7 @@ export function formatoNumero(numero: number): string {
 }
 
 function cobroSigue(cobro: CobroLeido | undefined, ahora: number): cobro is CobroLeido {
-  return Boolean(cobro && cobro.venceEn > ahora && cobro.estado !== "pagado" && cobro.estado !== "vencido")
+  return Boolean(cobro && cobro.venceEn > ahora && cobro.estado !== "pagado" && cobro.estado !== "vencido" && cobro.estado !== "abandonado")
 }
 
 export function cobroVigente(pedido: Pick<PedidoLeido, "cobroActivoId" | "cobros">, ahora: number): CobroLeido | null {
@@ -577,6 +580,7 @@ export function notaPagoOtroDia(pedido: PedidoLeido): string | null {
 
 export function etiquetaIntento(cobro: CobroLeido, ahora: number): string {
   const pago = cobro.pagos.find((item) => item.tipo === "normal") ?? cobro.pagos[0]
+  if (cobro.estado === "abandonado" && !pago) return TEXTO_REEMPLAZADO
   if (pago?.tipo === "no_esperado") return "No esperado"
   if (pago?.tipo === "duplicado") return "Pago duplicado"
   if (pago) return `Pagado ${horaMexico(pago.datePaid)}`
@@ -586,6 +590,7 @@ export function etiquetaIntento(cobro: CobroLeido, ahora: number): string {
 
 export function pastillaIntento(cobro: CobroLeido, ahora: number): string {
   const pago = cobro.pagos.find((item) => item.tipo === "normal") ?? cobro.pagos[0]
+  if (cobro.estado === "abandonado" && !pago) return TEXTO_PASTILLA_REEMPLAZADO
   if (pago?.tipo === "no_esperado") return "No esperado"
   if (pago?.tipo === "duplicado" && !cobro.pagos.some((item) => item.tipo === "normal")) return "Pago duplicado"
   if (pago?.tipo === "normal" || cobro.estado === "pagado") return "Pagado"

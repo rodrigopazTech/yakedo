@@ -1,9 +1,11 @@
+import { limitarNumero, numeroCompleto, validarNumero } from "../acceso/numero.ts"
 import { ErrorDeNegocio } from "../negocio/dominio/operaciones.ts"
 import { ErrorPey, type ClientePey } from "../negocio/dominio/pey.ts"
 import type { RepositorioNegocio } from "../negocio/dominio/repositorio.ts"
+import { codigoAviso, conceptDeAviso } from "./aviso.ts"
 import { conceptoQr, conceptoQrDividido } from "./concepto.ts"
 import { indicesPagados, repartoValido } from "./division.ts"
-import type { CobroGuardado, PedidoParaCobro } from "./modelo.ts"
+import { cobroSigueVigente, type CobroGuardado, type PedidoParaCobro } from "./modelo.ts"
 import { VIGENCIA_MS } from "./reloj.ts"
 import type { PagoQr, QrConsultado } from "./pey-qr.ts"
 
@@ -20,7 +22,11 @@ export interface QrListo {
 }
 
 function vigente(pedido: PedidoParaCobro, ahora: number): boolean {
-  return pedido.cobros.some((cobro) => cobro.estado !== "pagado" && cobro.estado !== "vencido" && cobro.venceEn > ahora)
+  return pedido.cobros.some((cobro) => cobroSigueVigente(cobro.estado, cobro.venceEn, ahora))
+}
+
+function avisoVigente(pedido: PedidoParaCobro, ahora: number): boolean {
+  return pedido.cobros.some((cobro) => cobro.medio === "aviso" && cobroSigueVigente(cobro.estado, cobro.venceEn, ahora))
 }
 
 export async function crearCobroQr(
@@ -37,6 +43,9 @@ export async function crearCobroQr(
     throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
   }
   if (pedido.total <= 0) throw new ErrorDeNegocio("datos", "El pedido no tiene total.")
+  if (avisoVigente(pedido, reloj())) {
+    throw new ErrorDeNegocio("cobro-activo", "Hay un aviso activo. Espera a que se pague o venza.")
+  }
   let monto = pedido.total
   if (pedido.montos !== undefined || parte !== undefined) {
     const pagadas = indicesPagados(pedido.confirmaciones)
@@ -48,7 +57,7 @@ export async function crearCobroQr(
     const ahora = reloj()
     const vivo = pedido.cobros.find((cobro) =>
       cobro.parte === parte && cobro.qrString && cobro.codiQrId &&
-      cobro.estado !== "pagado" && cobro.estado !== "vencido" && cobro.venceEn > ahora)
+      cobroSigueVigente(cobro.estado, cobro.venceEn, ahora))
     if (vivo?.qrString && vivo.codiQrId) {
       if (pedido.cobroActivoId !== vivo.id) await repo.enfocarCobro(uid, pedidoId, vivo.id)
       return {
@@ -115,6 +124,108 @@ export async function crearCobroQr(
   }
 }
 
+export interface AvisoListo {
+  cobroId: string
+  codigo: number
+  creadoEn: number
+  venceEn: number
+  horaServidor: number
+  total: number
+  numero: number
+}
+
+function unidadAzar(): number {
+  const buffer = new Uint32Array(1)
+  crypto.getRandomValues(buffer)
+  return buffer[0] / 2 ** 32
+}
+
+async function telefonoParaAviso(
+  pedido: PedidoParaCobro,
+  telefono: string | null,
+  repo: RepositorioNegocio,
+  ahora: number,
+): Promise<string> {
+  if (telefono !== null && telefono !== "") {
+    const escrito = limitarNumero(telefono)
+    if (!numeroCompleto(escrito)) {
+      throw new ErrorDeNegocio("datos", validarNumero(escrito) ?? "Escribe el celular de 10 números.")
+    }
+    return escrito
+  }
+  const vivo = pedido.cobros.find((cobro) =>
+    cobro.medio === "aviso" && cobro.transactionId && cobroSigueVigente(cobro.estado, cobro.venceEn, ahora))
+  const guardado = vivo?.transactionId ? await repo.leerTelefonoAviso(vivo.transactionId) : null
+  const limpio = guardado ? limitarNumero(guardado) : ""
+  if (numeroCompleto(limpio) && limpio === guardado) return limpio
+  throw new ErrorDeNegocio("datos", validarNumero(limpio) ?? "Escribe el celular de 10 números.")
+}
+
+/** Alta o reenvío. Sin teléfono reutiliza el del aviso vigente y arranca otro reloj. */
+export async function crearCobroPn(
+  uid: string,
+  pedidoId: string,
+  telefono: string | null,
+  repo: RepositorioNegocio,
+  pey: ClientePey,
+  reloj: () => number,
+  azar: () => number = unidadAzar,
+): Promise<AvisoListo> {
+  const pedido = await repo.leerPedidoCobro(uid, pedidoId)
+  if (!pedido) throw new ErrorDeNegocio("sin-pedido", "No encontramos el pedido.")
+  if (pedido.estado !== "Pendiente") throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
+  if (pedido.total <= 0) throw new ErrorDeNegocio("datos", "El pedido no tiene total.")
+  if (pedido.montos !== undefined) throw new ErrorDeNegocio("datos", "El aviso es para un solo cobro.")
+  const telefono10 = await telefonoParaAviso(pedido, telefono, repo, reloj())
+  const bankAccountId = await repo.bankAccountActivo(uid)
+  if (!bankAccountId) throw new ErrorDeNegocio("sin-cuenta", "CoDi se activa cuando tu cuenta quede lista.")
+  const cobroId = crypto.randomUUID()
+  const codigo = codigoAviso(azar())
+  let creado
+  try {
+    creado = await pey.crearAviso({
+      totalCentavos: pedido.total,
+      bankAccountId,
+      telefono10,
+      metadata: { negocioId: uid, pedidoId, cobroId },
+      concept: conceptDeAviso(pedido.numero, codigo),
+    })
+  } catch (error) {
+    if (error instanceof ErrorPey || error instanceof ErrorDeNegocio) {
+      throw new ErrorDeNegocio("pey", "No se pudo enviar el aviso. Puedes reintentar o cobrar en efectivo.")
+    }
+    throw new ErrorDeNegocio("pey", "No se pudo enviar el aviso. Puedes reintentar o cobrar en efectivo.")
+  }
+  const creadoEn = reloj()
+  try {
+    await repo.guardarCobroAviso({
+      uid,
+      pedidoId,
+      numero: pedido.numero,
+      cobroId,
+      transactionId: creado.transactionId,
+      codiId: creado.codiId,
+      codigo,
+      telefono: telefono10,
+      monto: pedido.total,
+      creadoEn,
+      venceEn: creadoEn + VIGENCIA_MS,
+    })
+  } catch (error) {
+    if (error instanceof ErrorDeNegocio) throw error
+    throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
+  }
+  return {
+    cobroId,
+    codigo,
+    creadoEn,
+    venceEn: creadoEn + VIGENCIA_MS,
+    horaServidor: creadoEn,
+    total: pedido.total,
+    numero: pedido.numero,
+  }
+}
+
 export interface PlanUnificado {
   restante: number
   montos: number[] | null
@@ -162,15 +273,16 @@ export async function unificarCobro(
 
 function pagoDeConsulta(consulta: QrConsultado, cobro: CobroGuardado, uid: string): PagoQr {
   return {
-    codiQrId: cobro.codiQrId,
+    codiQrId: cobro.codiQrId || null,
     amountCentavos: consulta.amountCentavos ?? cobro.monto,
     bankAccountId: null,
     datePaidMs: consulta.datePaidMs,
-    transactionId: consulta.transactionId,
+    transactionId: consulta.transactionId ?? cobro.transactionId,
     numRef: null,
     // La consulta de respaldo no crea el QR. Este null no es el concept del alta.
     concept: null,
     metadata: { negocioId: uid, pedidoId: cobro.pedidoId, cobroId: cobro.id },
+    ...(cobro.medio === "aviso" ? { origen: "pn" as const } : {}),
   }
 }
 
@@ -194,7 +306,39 @@ export async function consultarCobro(
   }
   if (consulta.status === "PAID") {
     const resultado = await repo.resolverPagoQr(
-      `respaldo_${cobro.codiQrId}`,
+      `respaldo_${cobro.medio === "aviso" ? cobro.transactionId : cobro.codiQrId}`,
+      pagoDeConsulta(consulta, cobro, uid),
+      ahora,
+    )
+    if (resultado === "normal" || resultado === "ya-aplicado" || resultado === "repetido") return "pagado"
+    if (resultado === "duplicado") return "duplicado"
+    if (resultado === "no-esperado") return "no-esperado"
+  }
+  await repo.marcarCobroVencido(uid, cobro.pedidoId, cobro.id)
+  return "vencido"
+}
+
+async function consultarAviso(
+  uid: string,
+  cobro: CobroGuardado,
+  repo: RepositorioNegocio,
+  pey: ClientePey,
+  ahora: number,
+): Promise<"pagado" | "vencido" | "duplicado" | "no-esperado"> {
+  if (!cobro.transactionId) {
+    await repo.marcarCobroVencido(uid, cobro.pedidoId, cobro.id)
+    return "vencido"
+  }
+  let consulta: QrConsultado
+  try {
+    consulta = await pey.consultarTransaccion(cobro.transactionId)
+  } catch {
+    await repo.marcarCobroVencido(uid, cobro.pedidoId, cobro.id)
+    return "vencido"
+  }
+  if (consulta.status === "PAID") {
+    const resultado = await repo.resolverPagoQr(
+      `respaldo_${cobro.transactionId}`,
       pagoDeConsulta(consulta, cobro, uid),
       ahora,
     )
@@ -217,7 +361,10 @@ export async function vencerReloj(
   const cobro = await repo.leerCobroQr(uid, pedidoId, cobroId)
   if (!cobro) throw new ErrorDeNegocio("sin-pedido", "No encontramos el cobro.")
   if (cobro.estado === "pagado") return { estado: "pagado", venceEn: cobro.venceEn }
+  if (cobro.estado === "abandonado") return { estado: "vencido", venceEn: cobro.venceEn }
   if (ahora < cobro.venceEn) return { estado: "activo", venceEn: cobro.venceEn }
-  const estado = await consultarCobro(uid, cobro, repo, pey, ahora)
+  const estado = cobro.medio === "aviso"
+    ? await consultarAviso(uid, cobro, repo, pey, ahora)
+    : await consultarCobro(uid, cobro, repo, pey, ahora)
   return { estado, venceEn: cobro.venceEn }
 }
