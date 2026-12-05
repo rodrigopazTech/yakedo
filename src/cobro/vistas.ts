@@ -1,3 +1,4 @@
+import { fraseAvisoActivo, textoAvisoLlego } from "./textos.ts"
 import { fechaLista, lineaBancos, textoNoSirven, type ListaBancos } from "./bancos.ts"
 import { textoCuenta } from "./reloj.ts"
 import { formatoNumero, horaMexico, pesos, pesosFijos, reloj, textoPiezas, type PedidoLeido } from "../venta/dominio.ts"
@@ -73,10 +74,18 @@ export function fraseQrActivo(restanteMs: number): string {
   return `El QR sigue activo ${reloj(Math.max(0, restanteMs))} min. Pídele que ya no lo escanee.`
 }
 
-export function vistaEfectivoActivo(restanteMs: number, venceEn: number) {
+export function textoDelAviso(codigo: number, totalCentavos: number): string {
+  return textoAvisoLlego(codigo, pesos(totalCentavos))
+}
+
+export function fraseDelAvisoActivo(restanteMs: number): string {
+  return fraseAvisoActivo(reloj(Math.max(0, restanteMs)))
+}
+
+export function vistaEfectivoActivo(restanteMs: number, venceEn: number, aviso = false) {
   return {
     titulo: "El cobro sigue activo",
-    frase: fraseQrActivo(restanteMs),
+    frase: aviso ? fraseDelAvisoActivo(restanteMs) : fraseQrActivo(restanteMs),
     queEs: "¿Qué es esto?",
     vence: `Vence en ${reloj(Math.max(0, restanteMs))} · a las ${horaMexico(venceEn)}`,
     si: "Sí, cobrar en efectivo",

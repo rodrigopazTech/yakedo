@@ -34,3 +34,25 @@ export const TEXTO_FALLO_LIGUE = "No se pudo ligar el pago. Intenta otra vez."
 export const TEXTO_FALLO_SYNC = "No se pudieron guardar todas las ventas. Se reintentan al volver la red."
 export const TEXTO_VENTAS_GUARDADAS = "Las ventas sin internet ya están en el historial."
 export const TEXTO_PROVISIONAL = "Provisional"
+
+export const TEXTO_PANEL_AVISO = "¿No puede escanear?"
+export const TEXTO_MANDA_CELULAR = "Mándale el cobro a su celular."
+export const TEXTO_ETIQUETA_CELULAR = "Número de celular"
+export const TEXTO_ENVIAR_AVISO = "Enviar aviso"
+export const TEXTO_REENVIAR_AVISO = "Reenviar aviso"
+export const TEXTO_CAMBIAR_NUMERO = "Cambiar número"
+export const TEXTO_FALLO_AVISO = "No se pudo enviar el aviso. Puedes reintentar o cobrar en efectivo."
+export const TEXTO_RETOMAR_AVISO = "Muestra el mismo aviso. Si mandas otro, serían dos cobros."
+export const TEXTO_MISMO_AVISO = "Mostrar el aviso"
+export const TEXTO_INTENTO_AVISO = "Aviso al celular"
+export const TEXTO_METODO_AVISO = "CoDi · Aviso"
+export const TEXTO_REEMPLAZADO = "Se reemplazó"
+export const TEXTO_PASTILLA_REEMPLAZADO = "Reemplazado"
+
+export function textoAvisoLlego(codigo: number, monto: string): string {
+  return `Te llegó un aviso con el código ${codigo} por ${monto}`
+}
+
+export function fraseAvisoActivo(cuenta: string): string {
+  return `El aviso sigue activo ${cuenta} min. Pídele que ya no lo pague.`
+}

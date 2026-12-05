@@ -38,6 +38,11 @@ import {
   type VentaLocal,
 } from "../cobro/qr-fijo.ts"
 import {
+  TEXTO_FALLO_AVISO,
+  TEXTO_INTENTO_AVISO,
+  TEXTO_METODO_AVISO,
+  TEXTO_MISMO_AVISO,
+  TEXTO_RETOMAR_AVISO,
   TEXTO_EFECTIVO_ANOTADO,
   TEXTO_EFECTIVO_ANOTADO_APOYO,
   TEXTO_FALLO_LIGUE,
@@ -180,6 +185,8 @@ interface CobroPantalla {
   desfase: number
   mismo: boolean
   otro: boolean
+  medio: "qr" | "aviso"
+  codigo: number | null
 }
 
 interface AvisoPago {
@@ -336,6 +343,10 @@ export function Nucleo({
   const [verTicket, setVerTicket] = useState(false)
   const [falloQr, setFalloQr] = useState(false)
   const [creandoQr, setCreandoQr] = useState(false)
+  const [digitosAviso, setDigitosAviso] = useState("")
+  const [cambiandoNumero, setCambiandoNumero] = useState(false)
+  const [enviandoAviso, setEnviandoAviso] = useState(false)
+  const [errorAviso, setErrorAviso] = useState<string | null>(null)
   const [avisoPago, setAvisoPago] = useState<AvisoPago | null>(null)
   const [ventaLocal, setVentaLocal] = useState<VentaLocal | null>(null)
   const [colaLocal, setColaLocal] = useState<VentaLocal[]>(() => leerVentasLocales(uid))
@@ -350,6 +361,7 @@ export function Nucleo({
   const vistos = useRef(new Set<string>())
   const consultado = useRef<string | null>(null)
   const crearQr = useMemo(() => httpsCallable(functions, "crearCobroQr"), [functions])
+  const crearAviso = useMemo(() => httpsCallable(functions, "crearCobroPn"), [functions])
   const vencerQr = useMemo(() => httpsCallable(functions, "vencerCobro"), [functions])
   const unificarPlan = useMemo(() => httpsCallable(functions, "unificarCobro"), [functions])
   const listarPagos = useMemo(() => httpsCallable(functions, "listarPagosQrFijo"), [functions])
@@ -919,16 +931,19 @@ export function Nucleo({
 
   function mostrarMismo(pedido: PedidoLeido) {
     const cobro = pedido.cobros.find((item) => item.id === pedido.cobroActivoId)
-    if (!cobro?.qrString) return
+    const esAviso = cobro?.medio === "aviso" && cobro.codigo != null
+    if (!cobro || (!cobro.qrString && !esAviso)) return
     setCobroUi({
       pedidoId: pedido.id,
       cobroId: cobro.id,
-      qrString: cobro.qrString,
+      qrString: esAviso ? "" : cobro.qrString ?? "",
       creadoEn: cobro.creadoEn,
       venceEn: cobro.venceEn,
       desfase: leerDesfase(cobro.id),
       mismo: true,
       otro: false,
+      medio: esAviso ? "aviso" : "qr",
+      codigo: esAviso ? cobro.codigo ?? null : null,
     })
     setPedidoCobro(pedido)
     setRetomar(null)
@@ -978,6 +993,9 @@ export function Nucleo({
     setError(null)
     setFalloQr(false)
     setCreandoQr(true)
+    setDigitosAviso("")
+    setCambiandoNumero(false)
+    setErrorAviso(null)
     if (vista !== "cobrar" && pedidoCobro) {
       const inicio = Date.now()
       setCobroUi({
@@ -989,6 +1007,8 @@ export function Nucleo({
         desfase: 0,
         mismo: false,
         otro: false,
+        medio: "qr",
+        codigo: null,
       })
       setVista("qr")
     }
@@ -1015,6 +1035,8 @@ export function Nucleo({
         desfase,
         mismo: false,
         otro: datos.otroCobro,
+        medio: "qr",
+        codigo: null,
       })
       setPedidoCobro({ ...pedidoCobro, cobroActivoId: datos.cobroId })
       setVista("qr")
@@ -1023,6 +1045,47 @@ export function Nucleo({
       setFalloQr(true)
     } finally {
       setCreandoQr(false)
+    }
+  }
+
+  async function enviarAviso(telefono: string | null) {
+    if (!pedidoCobro || enviandoAviso || creandoQr) return
+    setEnviandoAviso(true)
+    setErrorAviso(null)
+    try {
+      const resultado = await crearAviso({ pedidoId: pedidoCobro.id, telefono })
+      const datos = resultado.data as {
+        cobroId: string
+        codigo: number
+        creadoEn: number
+        venceEn: number
+        horaServidor: number
+      }
+      const desfase = desfaseReloj(datos.horaServidor, Date.now())
+      guardarDesfase(datos.cobroId, desfase)
+      consultado.current = null
+      setCobroUi({
+        pedidoId: pedidoCobro.id,
+        cobroId: datos.cobroId,
+        qrString: "",
+        creadoEn: datos.creadoEn,
+        venceEn: datos.venceEn,
+        desfase,
+        mismo: false,
+        otro: false,
+        medio: "aviso",
+        codigo: datos.codigo,
+      })
+      setPedidoCobro({ ...pedidoCobro, cobroActivoId: datos.cobroId })
+      setDigitosAviso("")
+      setCambiandoNumero(false)
+      setVista("qr")
+      void recargarPedidos()
+    } catch (error) {
+      const mensaje = error instanceof Error ? error.message : ""
+      setErrorAviso(mensaje.includes("número") ? mensaje : TEXTO_FALLO_AVISO)
+    } finally {
+      setEnviandoAviso(false)
     }
   }
 
@@ -1637,12 +1700,25 @@ export function Nucleo({
           totalCentavos={pedidoCobro.total}
           creadoEn={cobroUi.creadoEn}
           venceEn={cobroUi.venceEn}
-          restanteMs={cobroUi.qrString ? restante : 360_000}
+          restanteMs={cobroUi.cobroId ? restante : 360_000}
           mismo={cobroUi.mismo}
           otro={cobroUi.otro}
           destacados={listaBancos.destacados}
           detalle={pedidoCobro.tipo === "libre" ? etiquetaLibre(pedidoCobro.concepto) : null}
-          qrString={cobroUi.qrString}
+          qrString={cobroUi.medio === "aviso" ? "" : cobroUi.qrString}
+          aviso={pedidoCobro.montos ? null : {
+            digitos: digitosAviso,
+            enviando: enviandoAviso,
+            cambiando: cambiandoNumero,
+            error: errorAviso,
+            codigo: cobroUi.medio === "aviso" ? cobroUi.codigo : null,
+            bloqueado: creandoQr,
+          }}
+          alEnviarAviso={() => void enviarAviso(digitosAviso)}
+          alReenviarAviso={() => void enviarAviso(null)}
+          alCambiarNumero={() => { setCambiandoNumero(true); setDigitosAviso(""); setErrorAviso(null) }}
+          alVolverAviso={() => { setCambiandoNumero(false); setDigitosAviso(""); setErrorAviso(null) }}
+          alDigitos={setDigitosAviso}
           alRegresar={() => { setVerTicket(false); setVista("venta"); void recargarPedidos() }}
           alVerTicket={() => setVerTicket(true)}
           alBancos={() => { setHojaBancos(true); void cargarBancos() }}
@@ -1819,10 +1895,10 @@ export function Nucleo({
         <div className="n-velo">
           <div className="n-dialogo" role="dialog">
             <h2>Hay un cobro activo</h2>
-            <p>Muestra el mismo QR. Si haces otro, serían dos cobros.</p>
+            <p>{retomar.cobros.find((cobro) => cobro.id === retomar.cobroActivoId)?.medio === "aviso" ? TEXTO_RETOMAR_AVISO : "Muestra el mismo QR. Si haces otro, serían dos cobros."}</p>
             <p>Vence en {textoEstado(retomar, Date.now()).replace("Cobrando ", "")} · a las {horaMexico(retomar.cobros.find((cobro) => cobro.id === retomar.cobroActivoId)?.venceEn ?? Date.now())}</p>
             <button className="boton-secundario" type="button" onClick={() => { setPedidoCobro(retomar); setRetomar(null); setPanel(false); setVista("cobrar") }}>{TEXTO_OTRO_METODO}</button>
-            <button className="boton-principal" type="button" onClick={() => mostrarMismo(retomar)}>{TEXTO_MISMO_QR}</button>
+            <button className="boton-principal" type="button" onClick={() => mostrarMismo(retomar)}>{retomar.cobros.find((cobro) => cobro.id === retomar.cobroActivoId)?.medio === "aviso" ? TEXTO_MISMO_AVISO : TEXTO_MISMO_QR}</button>
           </div>
         </div>
       ) : null}
@@ -1846,6 +1922,7 @@ export function Nucleo({
           restanteMs={Math.max(0, quedaQr())}
           venceEn={cobroUi.venceEn}
           queEs={queEs}
+          aviso={cobroUi.medio === "aviso"}
           alQueEs={() => setQueEs(true)}
           alSeguir={() => { setAvisoEfectivo(false); setQueEs(false) }}
           alConfirmar={() => {
@@ -2124,7 +2201,7 @@ function Detalle({ pedido, ahora, alCancelar }: { pedido: PedidoLeido; ahora: nu
       <p className="n-detalle-total"><span>Total</span><strong>{pesosFijos(pedido.total)}</strong></p>
       {pedido.montos && <ul>{pedido.montos.map((m, i) => <li key={i}><span>Pago {i+1}</span><span>{pedido.confirmaciones?.[i] ? "CoDi · Pagado" : "Pendiente"}</span><b>{pesosFijos(m)}</b></li>)}</ul>}
       <dl>
-        <div><dt>Método</dt><dd>{pedido.metodo === "codi" ? "CoDi · QR" : pedido.metodo === "efectivo" ? "Efectivo" : "Sin pagar"}</dd></div>
+        <div><dt>Método</dt><dd>{pedido.metodo === "codi" ? (pedido.cobros.some((item) => item.medio === "aviso" && item.pagos.some((pagoItem) => pagoItem.tipo === "normal")) ? TEXTO_METODO_AVISO : "CoDi · QR") : pedido.metodo === "efectivo" ? "Efectivo" : "Sin pagar"}</dd></div>
         {pago ? <div><dt>Confirmado por</dt><dd>Webhook del banco · {horaCompleta(pago.datePaid)}</dd></div> : null}
         {pedido.efectivo ? <div><dt>Recibido</dt><dd>{pesosFijos(pedido.efectivo.recibido)}</dd></div> : null}
         {pedido.efectivo ? <div><dt>Cambio</dt><dd>{pesosFijos(pedido.efectivo.cambio)}</dd></div> : null}
@@ -2138,7 +2215,7 @@ function Detalle({ pedido, ahora, alCancelar }: { pedido: PedidoLeido; ahora: nu
             {pedido.cobros.map((item) => (
               <li key={item.id}>
                 <span>{horaMexico(item.creadoEn)}</span>
-                <span>QR en pantalla</span>
+                <span>{item.medio === "aviso" ? TEXTO_INTENTO_AVISO : "QR en pantalla"}</span>
                 <span>{etiquetaIntento(item, ahora)}</span>
                 <em>{pastillaIntento(item, ahora)}</em>
               </li>

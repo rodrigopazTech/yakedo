@@ -43,7 +43,7 @@ export function pantallaAlCobrar(
   const activo = pedido.cobroActivoId
     ? pedido.cobros.find((cobro) => cobro.id === pedido.cobroActivoId)
     : undefined
-  if (activo && activo.venceEn > ahora && activo.estado !== "pagado") return "retomar"
+  if (activo && activo.venceEn > ahora && activo.estado !== "pagado" && activo.estado !== "abandonado") return "retomar"
   return "cobrar"
 }
 
