@@ -85,8 +85,7 @@ function Enlace({ href, children }: { href: string; children: string }) {
 function AvisoLegal() {
   return (
     <p className="acceso-legal">
-      Al entrar aceptas los <Enlace href="/terminos">{TEXTO_TERMINOS}</Enlace> y el{" "}
-      <Enlace href="/privacidad">{TEXTO_AVISO_PRIVACIDAD}</Enlace>.
+      Al entrar aceptas los <Enlace href="/terminos">{TEXTO_TERMINOS}</Enlace> y el <Enlace href="/privacidad">{TEXTO_AVISO_PRIVACIDAD}</Enlace>.
     </p>
   )
 }
