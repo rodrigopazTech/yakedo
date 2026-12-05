@@ -6,6 +6,7 @@ import { PaginaPrivacidad, PaginaTerminos } from "./legales/PaginaLegal.tsx";
 import { esRutaPrivacidad, esRutaTerminos } from "./legales/rutas.ts";
 import { esRutaLanding } from "./landing/datos.ts";
 import { Landing } from "./landing/Landing.tsx";
+import { Vitrina } from "./vitrina/Vitrina.tsx";
 
 function AplicacionPos() {
   const servicio = useMemo(() => servicioDeAuth(), []);
@@ -27,6 +28,9 @@ export default function App() {
   }
   if (esRutaPrivacidad(ruta)) {
     return <PaginaPrivacidad />;
+  }
+  if (ruta === "/vitrina") {
+    return <Vitrina />;
   }
 
   return <AplicacionPos />;

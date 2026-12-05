@@ -297,6 +297,7 @@ export function Nucleo({
   bankAccountId?: string | null
 }) {
   const [vista, setVista] = useState<Vista>("venta")
+  const [ticketMovil, setTicketMovil] = useState(false)
   const [categorias, setCategorias] = useState<CategoriaGuardada[]>([])
   const [productos, setProductos] = useState<ProductoGuardado[]>([])
   const [fotos, setFotos] = useState<Record<string, string>>({})
@@ -816,6 +817,7 @@ export function Nucleo({
       setLineas(pedidoCobro.items.map((item) => ({ ...item })))
     }
     setError(null)
+    setTicketMovil(true)
     setVista("venta")
   }
 
@@ -1197,7 +1199,7 @@ export function Nucleo({
     reparto: pedidoCobro.reparto,
   } : null
   return (
-    <div className="n-app">
+    <div className={ticketMovil ? "n-app n-ticket-abierto" : "n-app"}>
       {vista === "dividir" && (
         <DividirMonto
           total={divisionLibre ? vistaLibre.centavos : ticket.total}
@@ -1240,6 +1242,18 @@ export function Nucleo({
                 <Icono nombre="ajustes" tamano={24} />
               </button>
             </header>
+            <div className="n-accesos">
+              <button className="n-acceso" type="button" onClick={() => setPanel(true)}>
+                Pendientes
+                <em>{pendientes.length}</em>
+              </button>
+              <button className="n-acceso" type="button" onClick={() => { setVista("historial"); setDia(fechaEnMexico(Date.now())); void recargarPedidos() }}>
+                Historial
+              </button>
+              <button className="n-acceso" type="button" onClick={abrirLibre}>
+                Cobro libre
+              </button>
+            </div>
             {sinInternet ? (
               <div className="n-banner n-banner-aviso" role="status">
                 <span>{TEXTO_NO_CONFIRMA}</span>
@@ -1281,7 +1295,7 @@ export function Nucleo({
                       {chip.nombre}
                     </button>
                   ))}
-                  <button className="n-chip" type="button" onClick={() => setVista("editar")}>
+                  <button className="n-chip n-solo-tablet" type="button" onClick={() => setVista("editar")}>
                     <span><Icono nombre="lapiz" /></span>
                     Editar
                   </button>
@@ -1309,6 +1323,15 @@ export function Nucleo({
                 </div>
               </>
             )}
+            {!ticket.vacio ? (
+              <div className="n-pie-venta">
+                <button className="n-pie-resumen" type="button" onClick={() => setTicketMovil(true)}>
+                  <span>{ticket.piezas} · Ver ticket</span>
+                  <strong>{pesos(ticket.total)}</strong>
+                </button>
+                <button className="boton-principal" type="button" onClick={() => void cobrar()}>{ticket.cobrar}</button>
+              </div>
+            ) : null}
           </section>
           <Ticket
             lineas={lineas}
@@ -1318,6 +1341,7 @@ export function Nucleo({
             alVaciar={() => { setLineas([]); setAvisoLibre(null) }}
             alCantidad={(id, delta) => setLineas((actuales) => cambiarCantidad(actuales, id, delta))}
             alCobrar={() => void cobrar()}
+            alCerrar={() => setTicketMovil(false)}
             alDividir={motivo === null && ticket.total >= 2 && !sinInternet ? () => { setDivisionLibre(false); setVista("dividir") } : undefined}
             alLibre={abrirLibre}
             extra={sinInternet ? <QrEnTicket qr={qrEnPantalla} /> : null}
@@ -2003,6 +2027,7 @@ function Ticket({
   alVaciar,
   alCantidad,
   alCobrar,
+  alCerrar,
   alLibre, alDividir,
   extra,
 }: {
@@ -2013,6 +2038,7 @@ function Ticket({
   alVaciar: () => void
   alCantidad: (id: string | null, delta: number) => void
   alCobrar: () => void
+  alCerrar: () => void
   alDividir?: () => void
   alLibre: () => void
   extra?: ReactNode
@@ -2020,6 +2046,9 @@ function Ticket({
   return (
     <aside className="n-ticket">
       <header>
+        <button className="n-solo-movil boton-regresar" type="button" aria-label="Regresar" onClick={alCerrar}>
+          <img src={iconoRegresar} alt="" width={24} height={24} />
+        </button>
         <div>
           <h2>{ticket.titulo}</h2>
           <p>{ticket.piezas}</p>

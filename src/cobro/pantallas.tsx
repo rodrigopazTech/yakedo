@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { formatearNumero, limitarNumero, numeroCompleto, validarNumero } from "../acceso/numero.ts"
 import type { ListaBancos } from "./bancos.ts"
 import {
@@ -21,7 +22,7 @@ import {
   vistaQr,
   vistaVencido,
 } from "./vistas.ts"
-import { GiroQr } from "../venta/iconos.tsx"
+import { GiroQr, Icono } from "../venta/iconos.tsx"
 import { etiquetaLibre, formatoNumero, pesos, type PedidoLeido } from "../venta/dominio.ts"
 import iconoRegresar from "../acceso/activos/icono-regresar.svg"
 
@@ -78,6 +79,8 @@ export function PantallaQr({
   alAyuda: () => void
 }) {
   const vista = vistaQr({ numero, piezas, totalCentavos, creadoEn, venceEn, restanteMs, mismo, otro, destacados, detalle })
+  const [pedirAviso, setPedirAviso] = useState(false)
+  const avisoAbierto = pedirAviso || Boolean(aviso?.cambiando)
   const avance = Math.max(0, Math.min(100, (restanteMs / 360_000) * 100))
   const hayCodigo = aviso?.codigo != null
   const avisoActivo = hayCodigo && !aviso?.cambiando
@@ -120,27 +123,35 @@ export function PantallaQr({
         </section>
         <aside className={hayCodigo || qrString ? "n-qr-guia" : "n-qr-guia n-qr-atenuado"}>
           {avisoActivo ? (
-            <div className="n-aviso-panel">
-              <button className="boton-principal" type="button" disabled={aviso.enviando} onClick={alReenviarAviso}>{TEXTO_REENVIAR_AVISO}</button>
-              <button className="n-qr-enlace" type="button" onClick={alCambiarNumero}>{TEXTO_CAMBIAR_NUMERO}</button>
-              {aviso.error ? <p className="n-qr-advierte">{aviso.error}</p> : null}
-              <p className="n-qr-advierte">{vista.advertencia}</p>
-            </div>
+            <>
+              <div className={avisoAbierto ? "n-aviso-panel n-aviso-abierto" : "n-aviso-panel"}>
+                <button className="boton-principal" type="button" disabled={aviso.enviando} onClick={alReenviarAviso}>{TEXTO_REENVIAR_AVISO}</button>
+                <button className="n-qr-enlace" type="button" onClick={alCambiarNumero}>{TEXTO_CAMBIAR_NUMERO}</button>
+                {aviso.error ? <p className="n-qr-advierte">{aviso.error}</p> : null}
+                <p className="n-qr-advierte">{vista.advertencia}</p>
+              </div>
+              <button className="n-aviso-acceso" type="button" onClick={() => setPedirAviso((abierto) => !abierto)}>
+                {TEXTO_PANEL_AVISO}
+              </button>
+            </>
           ) : (
             <>
               {!hayCodigo && qrString ? (
                 <>
                   <p className="n-qr-linea">{vista.linea}</p>
-                  <button className="n-qr-enlace" type="button" onClick={alBancos}>{vista.bancos}</button>
+                  <button className="n-qr-enlace n-bancos-enlace" type="button" onClick={alBancos}>{vista.bancos}</button>
                   <p className="n-qr-indica">{vista.indicacion}</p>
                   {vista.mismo ? <p className="n-qr-nota">{vista.mismo}</p> : null}
                   {vista.otro ? <p className="n-qr-nota">{vista.otro}</p> : null}
                   <p className="n-qr-advierte">{vista.advertencia}</p>
-                  <button className="n-qr-enlace" type="button" onClick={alAyuda}>{vista.ayuda}</button>
+                  <button className="n-qr-enlace n-ayuda-fila" type="button" onClick={alAyuda}>
+                    <Icono nombre="ayuda" />
+                    {vista.ayuda}
+                  </button>
                 </>
               ) : null}
               {captura ? (
-                <form className="n-aviso-panel" onSubmit={(evento) => { evento.preventDefault(); alEnviarAviso?.() }}>
+                <form className={avisoAbierto ? "n-aviso-panel n-aviso-abierto" : "n-aviso-panel"} onSubmit={(evento) => { evento.preventDefault(); alEnviarAviso?.() }}>
                   <strong>{TEXTO_PANEL_AVISO}</strong>
                   <p>{TEXTO_MANDA_CELULAR}</p>
                   <label className="acceso-campo">
@@ -161,6 +172,11 @@ export function PantallaQr({
                   <button className="boton-principal" type="submit" disabled={!numeroCompleto(aviso.digitos) || aviso.enviando || aviso.bloqueado}>{TEXTO_ENVIAR_AVISO}</button>
                   {aviso.cambiando ? <button className="n-qr-enlace" type="button" onClick={alVolverAviso}>{TEXTO_VOLVER}</button> : null}
                 </form>
+              ) : null}
+              {aviso ? (
+                <button className="n-aviso-acceso" type="button" onClick={() => setPedirAviso((abierto) => !abierto)}>
+                  {TEXTO_PANEL_AVISO}
+                </button>
               ) : null}
             </>
           )}
