@@ -13,8 +13,9 @@ import { QrCoDi } from "./qr-imagen.tsx"
 import { descargarQr, imprimirQr } from "./qr-archivo.ts"
 import { leerQrGuardado, qrVigente, type PagoParaLigar, type QrFijoGuardado } from "./qr-fijo.ts"
 import {
-  TEXTO_ANOTAR_EFECTIVO,
   TEXTO_CANCELAR_LOCAL,
+  TEXTO_COBRAR_EFECTIVO,
+  TEXTO_COBRO_SIN_RED,
   TEXTO_CREANDO_QR,
   TEXTO_CREAR_QR,
   TEXTO_DESCARGAR_QR,
@@ -31,6 +32,7 @@ import {
   TEXTO_QR_FIJO_APOYO,
   TEXTO_QR_FIJO_TITULO,
   TEXTO_QR_LISTO,
+  TEXTO_QR_MONTO_BANCO,
   TEXTO_QR_OTRA_CUENTA,
   TEXTO_QR_SIN_CUENTA,
   TEXTO_SIMULAR,
@@ -46,10 +48,12 @@ export function BloqueQrFijo({
   qr,
   tamano = 220,
   nombre,
+  apoyo = true,
 }: {
   qr: QrFijoGuardado | null
   tamano?: number
   nombre?: string | null
+  apoyo?: boolean
 }) {
   if (!qr) {
     return <p className="n-qr-falta">{TEXTO_QR_FALTA}</p>
@@ -58,8 +62,22 @@ export function BloqueQrFijo({
     <div className="qr-para-imprimir qr-fijo-caja">
       {nombre ? <strong>{nombre}</strong> : null}
       <QrCoDi valor={qr.qrString} tamano={tamano} />
-      <p>{TEXTO_QR_FIJO_APOYO}</p>
+      {apoyo ? <p>{TEXTO_QR_FIJO_APOYO}</p> : null}
     </div>
+  )
+}
+
+/** QR de respaldo dentro del ticket: ocupa su franja y no flota sobre los productos. */
+export function QrEnTicket({ qr }: { qr: QrFijoGuardado | null }) {
+  if (!qr) return null
+  return (
+    <section className="n-ticket-qr" aria-label={TEXTO_QR_FIJO_TITULO}>
+      <div>
+        <strong>{TEXTO_QR_FIJO_TITULO}</strong>
+        <p>{TEXTO_QR_MONTO_BANCO}</p>
+      </div>
+      <QrCoDi valor={qr.qrString} tamano={128} />
+    </section>
   )
 }
 
@@ -92,21 +110,22 @@ export function PantallaSinRed({
           Regresar
         </button>
         <div>
-          <h1>{TEXTO_SIN_INTERNET}</h1>
+          <h1>{TEXTO_COBRO_SIN_RED}</h1>
           <p>Ticket {numero}{detalle ? ` · ${detalle}` : ""}</p>
         </div>
       </header>
-      <p className="n-banner n-banner-aviso" role="status">{TEXTO_NO_CONFIRMA}</p>
-      <p className="n-total-cobrar"><span>Total a cobrar</span><strong>{pesosFijos(totalCentavos)}</strong></p>
-      <BloqueQrFijo qr={qr} tamano={280} nombre={nombre} />
-      <div className="n-metodos">
-        <button className="n-metodo" type="button" onClick={alEfectivo}>
-          <strong>{TEXTO_ANOTAR_EFECTIVO}</strong>
-          <span>{TEXTO_EFECTIVO_LOCAL_AYUDA}</span>
-        </button>
+      <section className="n-sin-red-centro">
+        <p className="n-total-cobrar"><span>Total a cobrar</span><strong>{pesosFijos(totalCentavos)}</strong></p>
+        <p className="n-sin-red-instruccion">{TEXTO_QR_MONTO_BANCO}</p>
+        <BloqueQrFijo qr={qr} tamano={232} nombre={nombre} apoyo={false} />
+      </section>
+      <p className="n-banner n-banner-aviso n-sin-red-aviso" role="status">{TEXTO_NO_CONFIRMA}</p>
+      <div className="n-sin-red-efectivo">
+        <button className="boton-secundario" type="button" onClick={alEfectivo}>{TEXTO_COBRAR_EFECTIVO}</button>
+        <p>{TEXTO_EFECTIVO_LOCAL_AYUDA}</p>
       </div>
       {puedeQuitar ? (
-        <button className="boton-secundario" type="button" onClick={alQuitar}>{TEXTO_CANCELAR_LOCAL}</button>
+        <button className="n-sin-red-quitar" type="button" onClick={alQuitar}>{TEXTO_CANCELAR_LOCAL}</button>
       ) : null}
     </main>
   )
@@ -129,7 +148,7 @@ export function HojaLigarPagos({
 }) {
   return (
     <div className="n-velo">
-      <aside className="n-panel" role="dialog" aria-labelledby="titulo-ligar">
+      <aside className="n-panel n-ligar" role="dialog" aria-labelledby="titulo-ligar">
         <header>
           <div>
             <h2 id="titulo-ligar">{TEXTO_VOLVIO_RED}</h2>

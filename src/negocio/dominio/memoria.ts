@@ -276,15 +276,20 @@ export class MemoriaNegocio implements RepositorioNegocio {
       const confirmaciones = Array.isArray(pedido.confirmaciones) ? pedido.confirmaciones : []
       if (confirmaciones.length !== parteEsperada) throw new Error("La cuenta cambió")
       const prefijo = `${ruta}/cobros/`
+      let vencioAlguno = false
       for (const [clave, cobro] of this.docs) {
         if (!clave.startsWith(prefijo) || clave.slice(prefijo.length).includes("/")) continue
         const vence = typeof cobro.venceEn === "number" ? cobro.venceEn : Number.POSITIVE_INFINITY
         const estado = typeof cobro.estado === "string" ? cobro.estado : "activo"
-        if (cobroSigueVigente(estado, vence, ahora)) throw new Error("Hay un cobro activo")
+        if (cobroSigueVigente(estado, vence, ahora)) {
+          tx.fusionar(clave, { estado: "vencido" })
+          vencioAlguno = true
+        }
       }
       const copia: Registro = { ...pedido, ...(montos ? { montos } : {}) }
       if (!montos) delete copia.montos
       delete copia.reparto
+      if (vencioAlguno) copia.cobroActivoId = null
       tx.escribir(ruta, copia)
     })
   }

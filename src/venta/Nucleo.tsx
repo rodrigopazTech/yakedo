@@ -29,7 +29,7 @@ import {
   leerVentasLocales,
   tomarConsecutivo,
 } from "../cobro/almacen-tablet.ts"
-import { BloqueQrFijo, HojaLigarPagos, PantallaSinRed } from "../cobro/pantalla-sin-internet.tsx"
+import { HojaLigarPagos, PantallaSinRed, QrEnTicket } from "../cobro/pantalla-sin-internet.tsx"
 import {
   faltaSincronizar,
   qrVigente,
@@ -1320,7 +1320,7 @@ export function Nucleo({
             alCobrar={() => void cobrar()}
             alDividir={motivo === null && ticket.total >= 2 && !sinInternet ? () => { setDivisionLibre(false); setVista("dividir") } : undefined}
             alLibre={abrirLibre}
-            extra={sinInternet ? <BloqueQrFijo qr={qrEnPantalla} tamano={180} nombre={nombre} /> : null}
+            extra={sinInternet ? <QrEnTicket qr={qrEnPantalla} /> : null}
           />
           {panel ? (
             <div className="n-velo">
@@ -1631,7 +1631,7 @@ export function Nucleo({
         <main className="n-efectivo">
           <section>
             <header className="n-encabezado">
-              <button className="boton-regresar" type="button" onClick={() => setVista("cobrar")}>
+              <button className="boton-regresar" type="button" aria-label="Regresar" onClick={() => setVista(ventaLocal ? "sin-red" : "cobrar")}>
                 <img src={iconoRegresar} alt="" width={22} height={22} />
               </button>
               <div>
