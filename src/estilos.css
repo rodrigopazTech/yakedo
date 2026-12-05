@@ -2344,6 +2344,7 @@ button.ajustes-fila {
   flex-direction: column;
   align-items: flex-start;
   align-self: stretch;
+  justify-content: center;
   gap: 14px;
   max-width: 440px;
   min-height: 0;
