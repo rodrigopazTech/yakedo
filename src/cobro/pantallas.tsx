@@ -24,6 +24,7 @@ import {
 import { GiroQr } from "../venta/iconos.tsx"
 import { etiquetaLibre, formatoNumero, pesos, type PedidoLeido } from "../venta/dominio.ts"
 import iconoRegresar from "../acceso/activos/icono-regresar.svg"
+import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
 
 export function PantallaQr({
   numero,
@@ -85,19 +86,16 @@ export function PantallaQr({
   const incompleto = captura && aviso.digitos.length > 0 && !numeroCompleto(aviso.digitos)
   return (
     <main className="n-qr">
-      <header className="n-encabezado">
-        <button className="boton-regresar" type="button" onClick={alRegresar}>
-          <img src={iconoRegresar} alt="" width={22} height={22} />
-          Regresar
-        </button>
-        <div>
-          <h1>{vista.titulo}</h1>
-          <p>{vista.subtitulo}</p>
-        </div>
-        <button className="boton-regresar n-qr-ver-ticket" type="button" onClick={alVerTicket}>
-          {vista.verTicket}
-        </button>
-      </header>
+      <EncabezadoMovil
+        titulo={vista.titulo}
+        subtitulo={vista.subtitulo}
+        alRegresar={alRegresar}
+        accion={
+          <button className="boton-regresar n-qr-ver-ticket" type="button" onClick={alVerTicket}>
+            {vista.verTicket}
+          </button>
+        }
+      />
       <div className="n-qr-cuerpo">
         <section className="n-qr-principal">
           <p className="n-total-cobrar"><span>{vista.totalEtiqueta}</span><strong>{vista.total}</strong></p>
