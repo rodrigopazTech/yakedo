@@ -573,7 +573,6 @@ export function PagoDividido({
 
   const activaRanura = ranuras[activa]
   const restanteActivo = activaRanura?.qr ? quedaDe(activaRanura.qr, activaRanura.recibidoEn, ahora) : VIGENCIA_VISIBLE
-  const hayQrVivo = ranuras.some((ranura) => ranura.qr && quedaDe(ranura.qr, ranura.recibidoEn, ahora) > 0)
   const faltan = montos.reduce((suma, monto, indice) => suma + (pagados.has(indice) ? 0 : monto), 0)
   const conteo = pagados.size
   const desgloseActivo = textoDesglose(lineasDeCajita(items, reparto, activa))
@@ -591,7 +590,7 @@ export function PagoDividido({
           <strong data-pagado={conteo > 0}>
             {conteo} de {montos.length} pagado{conteo > 1 ? "s" : ""}
           </strong>
-          <div className="div-progreso" style={{ width: 400 }}>
+          <div className="div-progreso">
             {montos.map((_, indice) => (
               <i key={indice} data-estado={pagados.has(indice) ? "pagado" : indice === activa ? "actual" : ""} />
             ))}
@@ -683,8 +682,8 @@ export function PagoDividido({
           Faltan <strong>{pesosFijos(faltan)}</strong>
         </p>
         {alUnSoloPago ? (
-          <button className="n-vaciar" type="button" disabled={hayQrVivo || unificando} onClick={alUnSoloPago}>
-            Mejor cobrar en un solo pago
+          <button className="n-vaciar div-un-pago" type="button" disabled={unificando} onClick={alUnSoloPago}>
+            {unificando ? "Reuniendo el saldo…" : "Mejor cobrar en un solo pago"}
           </button>
         ) : null}
       </aside>

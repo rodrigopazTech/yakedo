@@ -276,14 +276,19 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
         const parte = Array.isArray(confirmaciones) ? confirmaciones.length : 0
         if (parte !== parteEsperada) throw new Error("La cuenta cambió")
         const cobros = await tx.get(pedidoRef.collection("cobros"))
-        const hayVigente = cobros.docs.some((cobro) => {
+        let vencioAlguno = false
+        for (const cobro of cobros.docs) {
           const estado = cobro.get("estado")
-          return estado !== "pagado" && estado !== "vencido" && millis(cobro.get("venceEn")) > ahora
+          if (estado !== "pagado" && estado !== "vencido" && millis(cobro.get("venceEn")) > ahora) {
+            tx.update(cobro.ref, { estado: "vencido" })
+            vencioAlguno = true
+          }
+        }
+        tx.update(pedidoRef, {
+          ...(montos ? { montos } : { montos: FieldValue.delete() }),
+          reparto: FieldValue.delete(),
+          ...(vencioAlguno ? { cobroActivoId: null } : {}),
         })
-        if (hayVigente) throw new Error("Hay un cobro activo")
-        tx.update(pedidoRef, montos
-          ? { montos, reparto: FieldValue.delete() }
-          : { montos: FieldValue.delete(), reparto: FieldValue.delete() })
       })
     },
     async marcarCobroVencido(uid, pedidoId, cobroId) {

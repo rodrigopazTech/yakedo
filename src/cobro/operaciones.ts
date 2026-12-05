@@ -133,9 +133,6 @@ export async function unificarCobro(
   if (!repartoValido(pedido.montos, pedido.total)) {
     throw new ErrorDeNegocio("datos", "Este pedido no está dividido.")
   }
-  if (vigente(pedido, reloj())) {
-    throw new ErrorDeNegocio("cobro-activo", "Hay un cobro activo. Espera a que venza o cóbralo.")
-  }
   const confirmaciones = pedido.confirmaciones ?? []
   const pagado = confirmaciones.reduce((suma, parte) => suma + parte.monto, 0)
   const restante = pedido.total - pagado

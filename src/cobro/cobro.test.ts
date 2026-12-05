@@ -160,7 +160,6 @@ describe("crear el QR", () => {
     const otra = await crearCobroQr("ana", "p1", repo, peyParte.cliente, () => AHORA, 2)
     expect(otra.qrString).toBe(primero.qrString)
     expect(peyParte.llamadas).toHaveLength(1)
-    await expect(unificarCobro("ana", "p1", repo, () => AHORA)).rejects.toThrow(/cobro activo/)
     expect(await repo.resolverPagoQr("wh_parte", pago({
       codiQrId: primero.codiQrId,
       amountCentavos: 10,
@@ -259,6 +258,28 @@ describe("crear el QR", () => {
     const cerrado = repo.doc("negocios/ana/pedidos/p1")
     expect(cerrado?.estado).toBe("Pagado")
     expect(Array.isArray(cerrado?.confirmaciones) ? cerrado.confirmaciones.length : 0).toBe(2)
+  })
+
+  it("al reunir el saldo vence el QR impago y olvida el reparto por producto", async () => {
+    const repo = new MemoriaNegocio()
+    repo.sembrarPedido("ana", "p1", {
+      numero: 43,
+      estado: "Pendiente",
+      total: 9000,
+      montos: [6500, 2500],
+      reparto: [[{ linea: 0, cantidad: 2 }], [{ linea: 0, cantidad: 1 }]],
+      cobroActivoId: null,
+    })
+    await cuentaActiva(repo)
+    const pey = peyQr({ cuerpo: { id: "qr_vivo", qrString: "qr-vivo" } })
+    const vivo = await crearCobroQr("ana", "p1", repo, pey.cliente, () => AHORA, 0)
+    const plan = await unificarCobro("ana", "p1", repo, () => AHORA)
+    expect(plan).toEqual({ restante: 9000, montos: null, parte: 0 })
+    const pedido = repo.doc("negocios/ana/pedidos/p1")
+    expect(pedido?.montos).toBeUndefined()
+    expect(pedido?.reparto).toBeUndefined()
+    expect(pedido?.cobroActivoId).toBeNull()
+    expect(repo.doc(`negocios/ana/pedidos/p1/cobros/${vivo.cobroId}`)?.estado).toBe("vencido")
   })
 
   it("al reunir el saldo olvida el reparto por producto", async () => {
