@@ -25,6 +25,7 @@ import {
   TEXTO_ASIGNAR_AYUDA,
   TEXTO_CUANTOS_PAGOS,
   TEXTO_DEVOLVER_AYUDA,
+  TEXTO_EN_OTRO_PAGO,
   TEXTO_FALTA_ASIGNAR,
   TEXTO_LISTO_LINEA,
   TEXTO_PAGO_SIN_PRODUCTOS,
@@ -306,7 +307,7 @@ function PantallaProducto({
                   <strong>{linea.nombre}</strong>
                   <small>{pesosFijos(linea.precioCentavos)} c/u · {linea.cantidad} en el ticket</small>
                 </span>
-                <em>{enEste > 0 ? textoEnEstePago(enEste) : TEXTO_TOCA_ASIGNAR}</em>
+                <em>{enEste > 0 ? textoEnEstePago(enEste) : libres > 0 ? TEXTO_TOCA_ASIGNAR : TEXTO_EN_OTRO_PAGO}</em>
                 <b>{libres > 0 ? textoQuedan(libres) : TEXTO_LISTO_LINEA}</b>
               </button>
             )
