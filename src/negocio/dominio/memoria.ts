@@ -282,12 +282,9 @@ export class MemoriaNegocio implements RepositorioNegocio {
         const estado = typeof cobro.estado === "string" ? cobro.estado : "activo"
         if (cobroSigueVigente(estado, vence, ahora)) throw new Error("Hay un cobro activo")
       }
-      if (montos) {
-        tx.fusionar(ruta, { montos })
-        return
-      }
-      const copia = { ...pedido }
-      delete copia.montos
+      const copia: Registro = { ...pedido, ...(montos ? { montos } : {}) }
+      if (!montos) delete copia.montos
+      delete copia.reparto
       tx.escribir(ruta, copia)
     })
   }

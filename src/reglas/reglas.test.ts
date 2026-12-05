@@ -168,6 +168,41 @@ describe("reglas de Firestore y Storage", () => {
       total: 100001,
       montos: [50000, 50001],
     }))
+    const reparto = [{ piezas: [{ linea: 0, cantidad: 2 }] }, { piezas: [{ linea: 0, cantidad: 1 }] }]
+    await assertSucceeds(pedidos.doc("por-producto").set({
+      estado: "Pendiente",
+      tipo: "venta",
+      total: 7500,
+      montos: [5000, 2500],
+      reparto,
+    }))
+    await assertFails(pedidos.doc("por-producto").update({
+      reparto: [{ piezas: [{ linea: 0, cantidad: 3 }] }, { piezas: [{ linea: 0, cantidad: 1 }] }],
+    }))
+    await assertFails(pedidos.doc("libre-productos").set({
+      estado: "Pendiente",
+      tipo: "libre",
+      total: 20,
+      montos: [10, 10],
+      reparto,
+    }))
+    await assertFails(pedidos.doc("reparto-corto").set({
+      estado: "Pendiente",
+      total: 20,
+      montos: [10, 10],
+      reparto: [{ piezas: [{ linea: 0, cantidad: 1 }] }],
+    }))
+    await assertFails(pedidos.doc("cajita-vacia").set({
+      estado: "Pendiente",
+      total: 20,
+      montos: [10, 10],
+      reparto: [{ piezas: [] }, { piezas: [{ linea: 0, cantidad: 1 }] }],
+    }))
+    const compat = entorno.authenticatedContext("ana").firestore() as unknown as { _delegate: Firestore }
+    const creado = await crearPedido(compat._delegate, "ana", [
+      { productoId: "t", nombre: "Tacos", precioCentavos: 2500, cantidad: 3 },
+    ], [5000, 2500], null, [[{ linea: 0, cantidad: 2 }], [{ linea: 0, cantidad: 1 }]])
+    expect((await pedidos.doc(creado.id).get()).data()?.reparto).toEqual(reparto)
   })
 
   it("permite pagar en efectivo si el pedido no estaba pagado ni cancelado", async () => {

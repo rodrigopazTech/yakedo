@@ -14,7 +14,8 @@ import {
   type Firestore,
 } from "firebase/firestore"
 import { getDownloadURL, ref, uploadBytes, type FirebaseStorage } from "firebase/storage"
-import type { PartePagada } from "../cobro/division.ts"
+import type { PartePagada, PiezaAsignada } from "../cobro/division.ts"
+import { leerRepartoGuardado, repartoCuadra, repartoParaGuardar } from "../cobro/division-producto.ts"
 import { esNumeroProvisional } from "../cobro/qr-fijo.ts"
 import { MAXIMO_LIBRE_CENTAVOS, limitarNombre, type CobroLeido, type EstadoPedido, type MetodoPago, type PagoLeido, type PedidoLeido } from "./dominio.ts"
 
@@ -208,7 +209,17 @@ function marcaProvisional(marca?: MarcaSinRed | null): { creadoEn: Timestamp; nu
   return { creadoEn, numeroProvisional: marca.numeroProvisional }
 }
 
-export async function crearPedido(db: Firestore, uid: string, items: ItemNuevo[], montos?: number[], marca?: MarcaSinRed | null): Promise<{ id: string; numero: number }> {
+export async function crearPedido(
+  db: Firestore,
+  uid: string,
+  items: ItemNuevo[],
+  montos?: number[],
+  marca?: MarcaSinRed | null,
+  reparto?: PiezaAsignada[][],
+): Promise<{ id: string; numero: number }> {
+  if (reparto !== undefined && !repartoCuadra(items, montos ?? [], reparto)) {
+    throw new Error("El reparto no cuadra.")
+  }
   const total = items.reduce((suma, item) => suma + item.precioCentavos * item.cantidad, 0)
   const contador = doc(negocio(db, uid), "contadores", "pedidos")
   const pedido = doc(collection(negocio(db, uid), "pedidos"))
@@ -221,6 +232,7 @@ export async function crearPedido(db: Firestore, uid: string, items: ItemNuevo[]
       numero: siguiente,
       tipo: "venta",
       ...(montos ? { montos } : {}),
+      ...(reparto ? { reparto: repartoParaGuardar(reparto) } : {}),
       concepto: null,
       items: items.map((item) => ({
         productoId: item.productoId,
@@ -377,6 +389,7 @@ export function pedidoDesdeDatos(id: string, datos: Record<string, unknown>, cob
         cantidad: Math.max(1, entero(linea.cantidad)),
       }))
     : []
+  const montos = leerMontos(datos.montos)
   const efectivo = datos.efectivo
   const efectivoLeido =
     efectivo && typeof efectivo === "object"
@@ -388,7 +401,8 @@ export function pedidoDesdeDatos(id: string, datos: Record<string, unknown>, cob
     tipo: datos.tipo === "libre" ? "libre" : "venta",
     concepto: typeof datos.concepto === "string" ? datos.concepto : null,
     items,
-    montos: leerMontos(datos.montos),
+    montos,
+    reparto: leerRepartoGuardado(datos.reparto, montos?.length ?? 0),
     confirmaciones: leerConfirmaciones(datos.confirmaciones),
     total: entero(datos.total),
     estado: estadoPedido(datos.estado),

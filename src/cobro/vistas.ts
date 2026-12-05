@@ -75,7 +75,7 @@ export function fraseQrActivo(restanteMs: number): string {
 }
 
 export function textoDelAviso(codigo: number, totalCentavos: number): string {
-  return textoAvisoLlego(codigo, pesos(totalCentavos))
+  return textoAvisoLlego(codigo, pesosFijos(totalCentavos))
 }
 
 export function fraseDelAvisoActivo(restanteMs: number): string {

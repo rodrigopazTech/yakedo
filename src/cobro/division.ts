@@ -5,9 +5,17 @@ export interface PartePagada {
   parte?: number
 }
 
+/** Piezas de una línea del ticket (`linea` es el índice en `items`) metidas en una cajita. */
+export interface PiezaAsignada {
+  linea: number
+  cantidad: number
+}
+
 export interface CuentaDividida {
   montos?: number[]
   confirmaciones?: PartePagada[]
+  /** Productos de cada cajita, mismo orden que `montos`. En Firestore cada cajita es `{ piezas }`. */
+  reparto?: PiezaAsignada[][]
 }
 
 /** Tope del plan: las reglas suman las partes una por una y no pueden recorrer una lista. */
