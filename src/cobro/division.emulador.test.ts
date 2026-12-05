@@ -2,7 +2,7 @@ import { expect, it } from "vitest"
 import { createRequire } from "node:module"
 import { almacenFirestore } from "../../functions/src/almacen.ts"
 import { crearClientePey } from "../negocio/dominio/pey.ts"
-import { crearCobroQr, vencerReloj } from "./operaciones.ts"
+import { crearCobroQr, unificarCobro, vencerReloj } from "./operaciones.ts"
 import { repartoIgual, repartoValido } from "./division.ts"
 import { fechaEnMexico, totalesDelDia, type PedidoLeido } from "../venta/dominio.ts"
 
@@ -83,4 +83,76 @@ it("retoma la segunda parte, sustituye su QR vencido y consolida los reenvíos u
     pagosCodi: 2,
     pendiente: 0,
   })
+})
+
+it("cobra las cajitas de producto, ignora el webhook repetido y olvida el reparto al reunir", async () => {
+  const { initializeApp } = require("firebase-admin/app")
+  const db = require("firebase-admin/firestore").getFirestore(
+    initializeApp({ projectId: "yakedo-pos" }, crypto.randomUUID()),
+  )
+  const repo = almacenFirestore(db)
+  const uid = crypto.randomUUID()
+  const reparto = [{ piezas: [{ linea: 0, cantidad: 2 }] }, { piezas: [{ linea: 0, cantidad: 1 }] }]
+  const pedido = db.doc(`negocios/${uid}/pedidos/tacos`)
+  await pedido.set({
+    total: 7500,
+    montos: [5000, 2500],
+    reparto,
+    numero: 43,
+    estado: "Pendiente",
+    cobroActivoId: null,
+  })
+  await db.doc(`negocios/${uid}/cuenta/pey`).set({ actual: { estado: "ACTIVE", bankAccountId: "demo" } })
+  const conceptos: string[] = []
+  const montos: number[] = []
+  const ahora = Date.parse("2026-12-03T18:00:00Z")
+  const pey = crearClientePey({
+    apiKey: "simulada",
+    fetch: async (_url, init) => {
+      if (init?.method === "POST") {
+        const cuerpo = JSON.parse(String(init.body)) as { concept: string; amount: number }
+        conceptos.push(cuerpo.concept)
+        montos.push(cuerpo.amount)
+        const id = crypto.randomUUID()
+        return Response.json({ id, qrString: id })
+      }
+      return Response.json({ status: "EXPIRED" })
+    },
+  })
+  const crear = (parte: number) => crearCobroQr(uid, "tacos", repo, pey, () => ahora, parte)
+  const confirmar = (qr: string, tx: string, monto: number, id: string) =>
+    repo.resolverPagoQr(id, {
+      codiQrId: qr,
+      amountCentavos: monto,
+      transactionId: tx,
+      datePaidMs: ahora,
+      bankAccountId: null,
+      metadata: { negocioId: null, pedidoId: null, cobroId: null },
+      concept: null,
+      numRef: null,
+    }, ahora)
+  const primero = await crear(0)
+  expect(conceptos[0]).toBe("Yakedo T43 QR1 de 2")
+  expect(montos[0]).toBe(50)
+  expect(await confirmar(primero.codiQrId, "uno", 5000, "wh-uno")).toBe("normal")
+  expect((await pedido.get()).get("estado")).toBe("Pendiente")
+  expect(await confirmar(primero.codiQrId, "uno", 5000, "wh-uno")).toBe("repetido")
+  const segundo = await crear(1)
+  expect(conceptos[1]).toBe("Yakedo T43 QR2 de 2")
+  expect(montos[1]).toBe(25)
+  expect(await confirmar(segundo.codiQrId, "dos", 2500, "wh-dos")).toBe("normal")
+  expect((await pedido.get()).get("estado")).toBe("Pagado")
+  const suelto = db.doc(`negocios/${uid}/pedidos/suelto`)
+  await suelto.set({
+    total: 7500,
+    montos: [5000, 2500],
+    reparto,
+    numero: 44,
+    estado: "Pendiente",
+    cobroActivoId: null,
+    confirmaciones: [{ monto: 5000, datePaid: ahora, transactionId: "ya", parte: 0 }],
+  })
+  const plan = await unificarCobro(uid, "suelto", repo, () => ahora)
+  expect(plan.montos).toEqual([5000, 2500])
+  expect((await suelto.get()).get("reparto")).toBeUndefined()
 })

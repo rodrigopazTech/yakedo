@@ -1,7 +1,8 @@
 import { DividirMonto, PagoDividido, TicketConsolidado } from "../cobro/cuenta-dividida.tsx"
 import dividir from "../cobro/activos/dividir.svg"
 import type { PlanUnificado, QrListo } from "../cobro/operaciones.ts"
-import { pantallaAlCobrar } from "../cobro/division.ts"
+import { pantallaAlCobrar, type PiezaAsignada } from "../cobro/division.ts"
+import { lineasDeCajita, textoDesglose } from "../cobro/division-producto.ts"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { doc, getDoc, onSnapshot, type Firestore } from "firebase/firestore"
 import { httpsCallable, type Functions } from "firebase/functions"
@@ -717,7 +718,7 @@ export function Nucleo({
     setLineas((actuales) => agregarProducto(actuales, { id: producto.id, nombre: producto.nombre, precioCentavos: producto.precioCentavos }, false))
   }
 
-  async function cobrar(montos?: number[]) {
+  async function cobrar(montos?: number[], reparto?: PiezaAsignada[][]) {
     if (lineas.length === 0 || creandoPedido.current) return
     if (!montos && sinInternet) {
       const venta = registrarLocal("venta", null, lineas, lineas.reduce((suma, linea) => suma + linea.precioCentavos * linea.cantidad, 0))
@@ -737,9 +738,10 @@ export function Nucleo({
     setError(null)
     try {
       cobroMeta.current = { tipo: "venta", apartados: 0 }
-      const creado = await crearPedido(db, uid, lineas.map((linea) => ({ ...linea })), montos)
+      const creado = await crearPedido(db, uid, lineas.map((linea) => ({ ...linea })), montos, undefined, reparto)
       const pedido: PedidoLeido = {
         montos,
+        reparto,
         id: creado.id,
         numero: creado.numero,
         tipo: "venta",
@@ -1111,11 +1113,11 @@ export function Nucleo({
       const plan = resultado.data as PlanUnificado
       if (!plan.montos) {
         sessionStorage.removeItem(`division-${uid}`)
-        setPedidoCobro({ ...pedidoCobro, montos: undefined })
+        setPedidoCobro({ ...pedidoCobro, montos: undefined, reparto: undefined })
         setVista("cobrar")
         return
       }
-      setPedidoCobro({ ...pedidoCobro, montos: plan.montos })
+      setPedidoCobro({ ...pedidoCobro, montos: plan.montos, reparto: undefined })
     } catch {
       setError("No se pudo reunir el saldo. Espera a que venza el QR o inténtalo otra vez.")
     } finally {
@@ -1124,7 +1126,12 @@ export function Nucleo({
   }
 
   const division = pedidoCobro?.montos ? {
-    numero: pedidoCobro.numero, total: pedidoCobro.total, montos: pedidoCobro.montos, confirmadas: pedidoCobro.confirmaciones ?? [],
+    numero: pedidoCobro.numero,
+    total: pedidoCobro.total,
+    montos: pedidoCobro.montos,
+    confirmadas: pedidoCobro.confirmaciones ?? [],
+    items: pedidoCobro.items,
+    reparto: pedidoCobro.reparto,
   } : null
   return (
     <div className="n-app">
@@ -1132,6 +1139,7 @@ export function Nucleo({
         <DividirMonto
           total={divisionLibre ? vistaLibre.centavos : ticket.total}
           productos={piezas(lineas)}
+          lineas={divisionLibre ? undefined : lineas}
           detalle={divisionLibre ? etiquetaLibre(libreConcepto.trim() || null) : undefined}
           volver={() => setVista(divisionLibre ? "libre" : "venta")}
           empezar={divisionLibre ? empezarLibre : cobrar}
@@ -2122,7 +2130,10 @@ function Detalle({ pedido, ahora, alCancelar }: { pedido: PedidoLeido; ahora: nu
         )}
       </ul>
       <p className="n-detalle-total"><span>Total</span><strong>{pesosFijos(pedido.total)}</strong></p>
-      {pedido.montos && <ul>{pedido.montos.map((m, i) => <li key={i}><span>Pago {i+1}</span><span>{pedido.confirmaciones?.[i] ? "CoDi · Pagado" : "Pendiente"}</span><b>{pesosFijos(m)}</b></li>)}</ul>}
+      {pedido.montos && <ul>{pedido.montos.map((m, i) => {
+        const desglose = textoDesglose(lineasDeCajita(pedido.items, pedido.reparto, i))
+        return <li key={i}><span>Pago {i+1}</span><span>{pedido.confirmaciones?.[i] ? "CoDi · Pagado" : "Pendiente"}</span>{desglose ? <span>{desglose}</span> : null}<b>{pesosFijos(m)}</b></li>
+      })}</ul>}
       <dl>
         <div><dt>Método</dt><dd>{pedido.metodo === "codi" ? "CoDi · QR" : pedido.metodo === "efectivo" ? "Efectivo" : "Sin pagar"}</dd></div>
         {pago ? <div><dt>Confirmado por</dt><dd>Webhook del banco · {horaCompleta(pago.datePaid)}</dd></div> : null}

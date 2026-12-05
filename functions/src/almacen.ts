@@ -281,7 +281,9 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
           return estado !== "pagado" && estado !== "vencido" && millis(cobro.get("venceEn")) > ahora
         })
         if (hayVigente) throw new Error("Hay un cobro activo")
-        tx.update(pedidoRef, montos ? { montos } : { montos: FieldValue.delete() })
+        tx.update(pedidoRef, montos
+          ? { montos, reparto: FieldValue.delete() }
+          : { montos: FieldValue.delete(), reparto: FieldValue.delete() })
       })
     },
     async marcarCobroVencido(uid, pedidoId, cobroId) {
