@@ -209,7 +209,7 @@ function Qr({ ayuda }: { ayuda: boolean }) {
         otro={false}
         destacados={LISTA_INICIAL.destacados}
         qrString="yakedo-codi-ticket-0043"
-        aviso={{ digitos: "", enviando: false, cambiando: false, error: null, codigo: null, bloqueado: false }}
+        aviso={{ digitos: "", enviando: false, cambiando: false, error: null, codigo: null, bloqueado: false, abierto: false }}
         alRegresar={() => undefined}
         alVerTicket={() => undefined}
         alBancos={() => undefined}
@@ -385,14 +385,18 @@ function Historial({ detalle }: { detalle: boolean }) {
               <li>
                 <span>11:22</span>
                 <span>QR en pantalla</span>
-                <span>Venció 11:28</span>
-                <em>Pendiente</em>
+                <span className="n-intento-tablet">Venció 11:28</span>
+                <span className="n-intento-movil">11:28</span>
+                <em className="n-intento-tablet">Pendiente</em>
+                <em className="n-intento-movil">Venció</em>
               </li>
               <li>
                 <span>11:28</span>
                 <span>QR en pantalla</span>
-                <span>Pagado 11:31</span>
-                <em>Pagado</em>
+                <span className="n-intento-tablet">Pagado 11:31</span>
+                <span className="n-intento-movil">11:31</span>
+                <em className="n-intento-tablet">Pagado</em>
+                <em className="n-intento-movil">Pagado</em>
               </li>
             </ul>
           </div>

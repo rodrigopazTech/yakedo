@@ -25,8 +25,11 @@ function vigente(pedido: PedidoParaCobro, ahora: number): boolean {
   return pedido.cobros.some((cobro) => cobroSigueVigente(cobro.estado, cobro.venceEn, ahora))
 }
 
-function avisoVigente(pedido: PedidoParaCobro, ahora: number): boolean {
-  return pedido.cobros.some((cobro) => cobro.medio === "aviso" && cobroSigueVigente(cobro.estado, cobro.venceEn, ahora))
+function avisoBloquea(pedido: PedidoParaCobro, ahora: number, parte?: number): boolean {
+  return pedido.cobros.some((cobro) =>
+    cobro.medio === "aviso" &&
+    cobroSigueVigente(cobro.estado, cobro.venceEn, ahora) &&
+    (typeof parte === "number" ? cobro.parte === parte : cobro.parte == null))
 }
 
 export async function crearCobroQr(
@@ -43,7 +46,7 @@ export async function crearCobroQr(
     throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
   }
   if (pedido.total <= 0) throw new ErrorDeNegocio("datos", "El pedido no tiene total.")
-  if (avisoVigente(pedido, reloj())) {
+  if (avisoBloquea(pedido, reloj(), typeof parte === "number" ? parte : undefined)) {
     throw new ErrorDeNegocio("cobro-activo", "Hay un aviso activo. Espera a que se pague o venza.")
   }
   let monto = pedido.total
@@ -145,6 +148,7 @@ async function telefonoParaAviso(
   telefono: string | null,
   repo: RepositorioNegocio,
   ahora: number,
+  parte?: number,
 ): Promise<string> {
   if (telefono !== null && telefono !== "") {
     const escrito = limitarNumero(telefono)
@@ -154,7 +158,8 @@ async function telefonoParaAviso(
     return escrito
   }
   const vivo = pedido.cobros.find((cobro) =>
-    cobro.medio === "aviso" && cobro.transactionId && cobroSigueVigente(cobro.estado, cobro.venceEn, ahora))
+    cobro.medio === "aviso" && cobro.transactionId && cobroSigueVigente(cobro.estado, cobro.venceEn, ahora) &&
+    (typeof parte === "number" ? cobro.parte === parte : cobro.parte == null))
   const guardado = vivo?.transactionId ? await repo.leerTelefonoAviso(vivo.transactionId) : null
   const limpio = guardado ? limitarNumero(guardado) : ""
   if (numeroCompleto(limpio) && limpio === guardado) return limpio
@@ -170,13 +175,22 @@ export async function crearCobroPn(
   pey: ClientePey,
   reloj: () => number,
   azar: () => number = unidadAzar,
+  parte?: unknown,
 ): Promise<AvisoListo> {
   const pedido = await repo.leerPedidoCobro(uid, pedidoId)
   if (!pedido) throw new ErrorDeNegocio("sin-pedido", "No encontramos el pedido.")
   if (pedido.estado !== "Pendiente") throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
   if (pedido.total <= 0) throw new ErrorDeNegocio("datos", "El pedido no tiene total.")
-  if (pedido.montos !== undefined) throw new ErrorDeNegocio("datos", "El aviso es para un solo cobro.")
-  const telefono10 = await telefonoParaAviso(pedido, telefono, repo, reloj())
+  let monto = pedido.total
+  if (pedido.montos !== undefined || parte !== undefined) {
+    const pagadas = indicesPagados(pedido.confirmaciones)
+    if (!repartoValido(pedido.montos, pedido.total) || typeof parte !== "number" ||
+        parte < 0 || parte >= pedido.montos.length || pagadas.has(parte)) {
+      throw new ErrorDeNegocio("datos", "Revisa las partes pendientes del ticket.")
+    }
+    monto = pedido.montos[parte]
+  }
+  const telefono10 = await telefonoParaAviso(pedido, telefono, repo, reloj(), typeof parte === "number" ? parte : undefined)
   const bankAccountId = await repo.bankAccountActivo(uid)
   if (!bankAccountId) throw new ErrorDeNegocio("sin-cuenta", "CoDi se activa cuando tu cuenta quede lista.")
   const cobroId = crypto.randomUUID()
@@ -184,7 +198,7 @@ export async function crearCobroPn(
   let creado
   try {
     creado = await pey.crearAviso({
-      totalCentavos: pedido.total,
+      totalCentavos: monto,
       bankAccountId,
       telefono10,
       metadata: { negocioId: uid, pedidoId, cobroId },
@@ -207,7 +221,8 @@ export async function crearCobroPn(
       codiId: creado.codiId,
       codigo,
       telefono: telefono10,
-      monto: pedido.total,
+      monto,
+      ...(typeof parte === "number" ? { parte } : {}),
       creadoEn,
       venceEn: creadoEn + VIGENCIA_MS,
     })
@@ -221,7 +236,7 @@ export async function crearCobroPn(
     creadoEn,
     venceEn: creadoEn + VIGENCIA_MS,
     horaServidor: creadoEn,
-    total: pedido.total,
+    total: monto,
     numero: pedido.numero,
   }
 }
@@ -364,4 +379,56 @@ export async function vencerReloj(
     ? await consultarAviso(uid, cobro, repo, pey, ahora)
     : await consultarCobro(uid, cobro, repo, pey, ahora)
   return { estado, venceEn: cobro.venceEn }
+}
+
+export interface ResultadoCambioMetodo {
+  estado: "pagado" | "vencido" | "duplicado" | "no-esperado" | "sin-aviso"
+}
+
+/**
+ * Suelta el aviso vigente para cobrar por otro medio.
+ * Reusa la consulta GET /transaction/:id de `vencerReloj` y el marcado vencido.
+ * No hay endpoint de Pey para cancelar el push.
+ */
+export async function cambiarMetodoAviso(
+  uid: string,
+  pedidoId: string,
+  repo: RepositorioNegocio,
+  pey: ClientePey,
+  reloj: () => number,
+  parte?: unknown,
+): Promise<ResultadoCambioMetodo> {
+  const pedido = await repo.leerPedidoCobro(uid, pedidoId)
+  if (!pedido) throw new ErrorDeNegocio("sin-pedido", "No encontramos el pedido.")
+  if (pedido.estado !== "Pendiente") throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
+  const ahora = reloj()
+  const partePedida = typeof parte === "number" ? parte : undefined
+  const aviso = pedido.cobros.find((cobro) =>
+    cobro.medio === "aviso" &&
+    cobroSigueVigente(cobro.estado, cobro.venceEn, ahora) &&
+    (partePedida === undefined ? cobro.parte == null : cobro.parte === partePedida))
+  if (!aviso) return { estado: "sin-aviso" }
+  const cobro = await repo.leerCobroQr(uid, pedidoId, aviso.id)
+  if (!cobro) return { estado: "sin-aviso" }
+  const estado = await consultarAviso(uid, cobro, repo, pey, ahora)
+  return { estado }
+}
+
+export async function cobrarParteEfectivo(
+  uid: string,
+  pedidoId: string,
+  parte: number,
+  repo: RepositorioNegocio,
+  reloj: () => number,
+): Promise<"pagado" | "parcial" | "ya-pagada" | "cerrado"> {
+  if (!Number.isInteger(parte) || parte < 0) {
+    throw new ErrorDeNegocio("datos", "Revisa las partes pendientes del ticket.")
+  }
+  const pedido = await repo.leerPedidoCobro(uid, pedidoId)
+  if (!pedido) throw new ErrorDeNegocio("sin-pedido", "No encontramos el pedido.")
+  const ahora = reloj()
+  if (avisoBloquea(pedido, ahora, parte)) {
+    throw new ErrorDeNegocio("cobro-activo", "Hay un aviso activo. Cambia de método antes de cobrar en efectivo.")
+  }
+  return repo.anotarEfectivoParte(uid, pedidoId, parte, ahora)
 }

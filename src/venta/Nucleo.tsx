@@ -20,7 +20,7 @@ import {
   PantallaVencido,
 } from "../cobro/pantallas.tsx"
 import { debeEscuchar, desfaseReloj, restanteCobro } from "../cobro/reloj.ts"
-import { primerAviso } from "../cobro/vistas.ts"
+import { primerAviso, TEXTO_DEVUELVE } from "../cobro/vistas.ts"
 import {
   EVENTO_QR,
   guardarVentasLocales,
@@ -41,6 +41,7 @@ import {
 } from "../cobro/qr-fijo.ts"
 import {
   TEXTO_FALLO_AVISO,
+  TEXTO_MANDAR_AVISO,
   TEXTO_INTENTO_AVISO,
   TEXTO_METODO_AVISO,
   TEXTO_MISMO_AVISO,
@@ -348,6 +349,7 @@ export function Nucleo({
   const [creandoQr, setCreandoQr] = useState(false)
   const [digitosAviso, setDigitosAviso] = useState("")
   const [cambiandoNumero, setCambiandoNumero] = useState(false)
+  const [formularioAviso, setFormularioAviso] = useState(false)
   const [enviandoAviso, setEnviandoAviso] = useState(false)
   const [errorAviso, setErrorAviso] = useState<string | null>(null)
   const [avisoPago, setAvisoPago] = useState<AvisoPago | null>(null)
@@ -365,6 +367,8 @@ export function Nucleo({
   const consultado = useRef<string | null>(null)
   const crearQr = useMemo(() => httpsCallable(functions, "crearCobroQr"), [functions])
   const crearAviso = useMemo(() => httpsCallable(functions, "crearCobroPn"), [functions])
+  const soltarAviso = useMemo(() => httpsCallable(functions, "cambiarMetodoAviso"), [functions])
+  const efectivoParteFn = useMemo(() => httpsCallable(functions, "cobrarParteEfectivo"), [functions])
   const vencerQr = useMemo(() => httpsCallable(functions, "vencerCobro"), [functions])
   const unificarPlan = useMemo(() => httpsCallable(functions, "unificarCobro"), [functions])
   const listarPagos = useMemo(() => httpsCallable(functions, "listarPagosQrFijo"), [functions])
@@ -381,6 +385,18 @@ export function Nucleo({
   const pedidoId = pedidoCobro?.id
   const generarParte = useCallback(async (partePedida: number) => (await crearQr({ pedidoId, parte: partePedida })).data as QrListo, [crearQr, pedidoId])
   const vencerParte = useCallback(async (cobroId: string) => (await vencerQr({ pedidoId, cobroId })).data as { estado: string }, [vencerQr, pedidoId])
+  const avisarParte = useCallback(async (partePedida: number, telefono: string | null) => {
+    const resultado = await crearAviso({ pedidoId, telefono, parte: partePedida })
+    return resultado.data as { codigo: number }
+  }, [crearAviso, pedidoId])
+  const soltarParte = useCallback(async (partePedida: number) => {
+    const resultado = await soltarAviso({ pedidoId, parte: partePedida })
+    return resultado.data as { estado: string }
+  }, [pedidoId, soltarAviso])
+  const cobrarParte = useCallback(async (partePedida: number) => {
+    const resultado = await efectivoParteFn({ pedidoId, parte: partePedida })
+    return (resultado.data as { estado: string }).estado
+  }, [efectivoParteFn, pedidoId])
 
   useEffect(() => {
     if (vista !== "partes" || !pedidoId) return
@@ -393,6 +409,16 @@ export function Nucleo({
         confirmaciones: leerConfirmaciones(datos.confirmaciones),
       } : actual)
     }, () => setError("No se pudo actualizar el ticket. Vuelve a abrirlo desde Pendientes."))
+  }, [db, uid, pedidoId, vista])
+
+  useEffect(() => {
+    if (!pedidoId || (vista !== "cobrar" && vista !== "qr" && vista !== "efectivo")) return
+    return onSnapshot(doc(db, "negocios", uid, "pedidos", pedidoId), (snap) => {
+      if (snap.get("estado") !== "Pagado") return
+      const metodoPago = snap.get("metodo") === "efectivo" ? "efectivo" : "codi"
+      setPedidoCobro((actual) => (actual && actual.id === pedidoId ? { ...actual, estado: "Pagado", metodo: metodoPago, pagadoEn: Date.now() } : actual))
+      setVista("yaquedo")
+    })
   }, [db, uid, pedidoId, vista])
 
   async function recargarCatalogo() {
@@ -1000,6 +1026,7 @@ export function Nucleo({
     setCreandoQr(true)
     setDigitosAviso("")
     setCambiandoNumero(false)
+    setFormularioAviso(false)
     setErrorAviso(null)
     if (vista !== "cobrar" && pedidoCobro) {
       const inicio = Date.now()
@@ -1084,6 +1111,7 @@ export function Nucleo({
       setPedidoCobro({ ...pedidoCobro, cobroActivoId: datos.cobroId })
       setDigitosAviso("")
       setCambiandoNumero(false)
+      setFormularioAviso(false)
       setVista("qr")
       void recargarPedidos()
     } catch (error) {
@@ -1092,6 +1120,71 @@ export function Nucleo({
     } finally {
       setEnviandoAviso(false)
     }
+  }
+
+  function abrirAviso() {
+    if (sinInternet) {
+      setVista("sin-red")
+      return
+    }
+    if (!pedidoCobro || motivo !== null || creandoQr || enviandoAviso) return
+    setFormularioAviso(true)
+    setDigitosAviso("")
+    setErrorAviso(null)
+    setCambiandoNumero(false)
+    if (vista === "qr" && cobroUi?.medio !== "aviso") return
+    const inicio = Date.now()
+    setCobroUi({
+      pedidoId: pedidoCobro.id,
+      cobroId: "",
+      qrString: "",
+      creadoEn: inicio,
+      venceEn: inicio + 360_000,
+      desfase: 0,
+      mismo: false,
+      otro: false,
+      medio: "aviso",
+      codigo: null,
+    })
+    setVista("qr")
+  }
+
+  async function cambiarMetodoPago() {
+    if (!pedidoCobro || enviandoAviso) return
+    const avisoEnviado = cobroUi?.medio === "aviso" && cobroUi.codigo != null && cobroUi.cobroId !== ""
+    if (avisoEnviado) {
+      setEnviandoAviso(true)
+      setErrorAviso(null)
+      try {
+        const resultado = await soltarAviso({ pedidoId: pedidoCobro.id })
+        const datos = resultado.data as { estado?: string }
+        if (datos.estado === "pagado") {
+          setPedidoCobro({ ...pedidoCobro, estado: "Pagado", metodo: "codi", pagadoEn: Date.now() })
+          setVista("yaquedo")
+          return
+        }
+        if (datos.estado === "duplicado" || datos.estado === "no-esperado") {
+          setAvisoPago({
+            clase: datos.estado === "duplicado" ? "duplicado" : "no_esperado",
+            numero: pedidoCobro.numero,
+            monto: pedidoCobro.total,
+            pedidoId: pedidoCobro.id,
+            id: `cambio_${cobroUi.cobroId}`,
+          })
+        }
+      } catch {
+        setErrorAviso(TEXTO_FALLO_AVISO)
+        return
+      } finally {
+        setEnviandoAviso(false)
+      }
+    }
+    setFormularioAviso(false)
+    setCambiandoNumero(false)
+    setDigitosAviso("")
+    setErrorAviso(null)
+    if (cobroUi?.medio === "aviso") setCobroUi(null)
+    setVista("cobrar")
   }
 
   async function confirmarCancelar() {
@@ -1214,7 +1307,7 @@ export function Nucleo({
       )}
       {vista === "partes" && division && pedidoCobro && (pedidoCobro.estado === "Pagado" ?
         <TicketConsolidado {...division} salir={salirDivision} /> :
-        <PagoDividido key={`${pedidoId}-${division.montos.join("-")}`} generar={generarParte} vencer={vencerParte} {...division} detalle={detalleCuentaDividida(pedidoCobro)} cobros={pedidoCobro.cobros} volver={salirDivision} alAjustes={alAjustes} alUnSoloPago={() => void cobrarEnUnPago()} unificando={unificando} bancos={() => { setHojaBancos(true); void cargarBancos() }} />)}
+        <PagoDividido key={`${pedidoId}-${division.montos.join("-")}`} generar={generarParte} vencer={vencerParte} {...division} detalle={detalleCuentaDividida(pedidoCobro)} cobros={pedidoCobro.cobros} volver={salirDivision} alAjustes={alAjustes} alUnSoloPago={() => void cobrarEnUnPago()} unificando={unificando} bancos={() => { setHojaBancos(true); void cargarBancos() }} avisar={motivo === null ? avisarParte : undefined} soltarAviso={soltarParte} cobrarEfectivo={cobrarParte} />)}
       {vista === "venta" ? (
         <div className="n-venta">
           <section className="n-catalogo">
@@ -1640,6 +1733,9 @@ export function Nucleo({
               <span>{creandoQr ? "Generando QR…" : cobrarVista.codiAyuda}</span>
             </button>
           </div>
+          {cobrarVista.codiHabilitado ? (
+            <button className="n-aviso-enlace" type="button" disabled={creandoQr} onClick={abrirAviso}>{TEXTO_MANDAR_AVISO}</button>
+          ) : null}
           {cobrarVista.aviso ? (
             <div className="n-aviso-cuenta">
               <Icono nombre="reloj" tamano={22} />
@@ -1741,10 +1837,13 @@ export function Nucleo({
             error: errorAviso,
             codigo: cobroUi.medio === "aviso" ? cobroUi.codigo : null,
             bloqueado: creandoQr,
+            abierto: formularioAviso || cobroUi.medio === "aviso",
           }}
           alEnviarAviso={() => void enviarAviso(digitosAviso)}
           alReenviarAviso={() => void enviarAviso(null)}
-          alCambiarNumero={() => { setCambiandoNumero(true); setDigitosAviso(""); setErrorAviso(null) }}
+          alAbrirAviso={abrirAviso}
+          alCambiarMetodo={() => void cambiarMetodoPago()}
+          alCambiarNumero={() => { setCambiandoNumero(true); setFormularioAviso(true); setDigitosAviso(""); setErrorAviso(null) }}
           alVolverAviso={() => { setCambiandoNumero(false); setDigitosAviso(""); setErrorAviso(null) }}
           alDigitos={setDigitosAviso}
           alRegresar={() => { setVerTicket(false); setVista("venta"); void recargarPedidos() }}
@@ -2181,6 +2280,19 @@ function DialogoSimple({
   )
 }
 
+function horaDelIntento(cobro: PedidoLeido["cobros"][number]): string {
+  const normal = cobro.pagos.find((item) => item.tipo === "normal")
+  if (normal) return horaMexico(normal.datePaid)
+  return horaMexico(cobro.venceEn)
+}
+
+function pastillaMovil(cobro: PedidoLeido["cobros"][number], ahora: number): string {
+  const normal = cobro.pagos.find((item) => item.tipo === "normal")
+  if (normal || cobro.estado === "pagado") return "Pagado"
+  if (cobro.venceEn <= ahora || cobro.estado === "vencido") return "Venció"
+  return pastillaIntento(cobro, ahora)
+}
+
 function Detalle({ pedido, ahora, subtitulo, alCerrar, alCancelar }: { pedido: PedidoLeido; ahora: number; subtitulo?: string; alCerrar?: () => void; alCancelar: () => void }) {
   const bloqueo = textoBloqueoCancelar(pedido, ahora)
   const cobro = pedido.cobros[0]
@@ -2223,7 +2335,9 @@ function Detalle({ pedido, ahora, subtitulo, alCerrar, alCancelar }: { pedido: P
       <p className="n-detalle-total"><span>Total</span><strong>{pesosFijos(pedido.total)}</strong></p>
       {pedido.montos && <ul>{pedido.montos.map((m, i) => {
         const desglose = textoDesglose(lineasDeCajita(pedido.items, pedido.reparto, i))
-        return <li key={i}><span>Pago {i+1}</span><span>{pedido.confirmaciones?.[i] ? "CoDi · Pagado" : "Pendiente"}</span>{desglose ? <span>{desglose}</span> : null}<b>{pesosFijos(m)}</b></li>
+        const pagoParte = pedido.confirmaciones?.find((item, indice) => (item.parte ?? indice) === i)
+        const textoParte = pagoParte ? (pagoParte.medio === "efectivo" ? "Efectivo · Pagado" : "CoDi · Pagado") : "Pendiente"
+        return <li key={i}><span>Pago {i+1}</span><span>{textoParte}</span>{desglose ? <span>{desglose}</span> : null}<b>{pesosFijos(m)}</b></li>
       })}</ul>}
       <dl>
         <div><dt>Método</dt><dd>{pedido.metodo === "codi" ? (pedido.cobros.some((item) => item.medio === "aviso" && item.pagos.some((pagoItem) => pagoItem.tipo === "normal")) ? TEXTO_METODO_AVISO : "CoDi · QR") : pedido.metodo === "efectivo" ? "Efectivo" : "Sin pagar"}</dd></div>
@@ -2241,8 +2355,11 @@ function Detalle({ pedido, ahora, subtitulo, alCerrar, alCancelar }: { pedido: P
               <li key={item.id}>
                 <span>{horaMexico(item.creadoEn)}</span>
                 <span>{item.medio === "aviso" ? TEXTO_INTENTO_AVISO : "QR en pantalla"}</span>
-                <span>{etiquetaIntento(item, ahora)}</span>
-                <em>{pastillaIntento(item, ahora)}</em>
+                <span className="n-intento-tablet">{etiquetaIntento(item, ahora)}</span>
+                <span className="n-intento-movil">{horaDelIntento(item)}</span>
+                {item.pagos.some((pagoItem) => pagoItem.tipo === "duplicado" || pagoItem.tipo === "no_esperado") ? <small>{TEXTO_DEVUELVE}</small> : null}
+                <em className="n-intento-tablet">{pastillaIntento(item, ahora)}</em>
+                <em className="n-intento-movil">{pastillaMovil(item, ahora)}</em>
               </li>
             ))}
           </ul>
