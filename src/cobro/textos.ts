@@ -54,7 +54,7 @@ export const TEXTO_REEMPLAZADO = "Se reemplazó"
 export const TEXTO_PASTILLA_REEMPLAZADO = "Reemplazado"
 
 export function textoAvisoLlego(codigo: number, monto: string): string {
-  return `Te llegó un aviso con el código ${codigo} por ${monto}`
+  return `Le mandamos un aviso con el código ${codigo} por ${monto}`
 }
 
 export function fraseAvisoActivo(cuenta: string): string {

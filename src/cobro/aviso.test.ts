@@ -189,7 +189,7 @@ describe("aviso al celular", () => {
 
   it("los textos no dicen dígitos, notificación ni el celular completo", () => {
     const llego = textoAvisoLlego(47, "$122.00")
-    expect(llego).toBe("Te llegó un aviso con el código 47 por $122.00")
+    expect(llego).toBe("Le mandamos un aviso con el código 47 por $122.00")
     expect(fraseAvisoActivo("6:00")).toContain("aviso")
     expect(`${llego} ${TEXTO_FALLO_AVISO} ${TEXTO_INTENTO_AVISO} ${TEXTO_METODO_AVISO}`).not.toMatch(/dígito|notificaci|5512345678/i)
     const cobro: CobroLeido = {

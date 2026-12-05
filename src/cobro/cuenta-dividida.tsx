@@ -38,6 +38,7 @@ import {
   TEXTO_FALLO_AVISO,
   TEXTO_MANDAR_AVISO,
   TEXTO_REENVIAR_AVISO,
+  textoAvisoLlego,
   TEXTO_POR_MONTO,
   TEXTO_POR_PRODUCTO,
   TEXTO_QUITAR_UNO,
@@ -783,7 +784,7 @@ export function PagoDividido({
           <div className="div-aviso">
             {modo === "aviso" && codigoAviso != null ? (
               <>
-                <p>Te llegó un aviso con el código {codigoAviso} por {pesosFijos(montos[activa] ?? 0)}</p>
+                <p>{textoAvisoLlego(codigoAviso, pesosFijos(montos[activa] ?? 0))}</p>
                 <button className="boton-principal" type="button" disabled={enviandoAviso} onClick={() => void mandarAviso(null)}>{TEXTO_REENVIAR_AVISO}</button>
                 <button className="n-aviso-enlace" type="button" onClick={() => { setModo("pedir"); setDigitos(""); setErrorAviso(null) }}>{TEXTO_CAMBIAR_NUMERO}</button>
                 <button className="n-aviso-cambiar" type="button" disabled={enviandoAviso} onClick={() => void salirDelAviso()}>{TEXTO_CAMBIAR_METODO}</button>

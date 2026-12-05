@@ -152,7 +152,7 @@ describe("ticket y efectivo", () => {
     expect(activo.subtitulo).toBe("Ticket #0043 · 4 productos")
     expect(activo.total).toBe("$122.00")
     expect(activo.efectivoAyuda).toBe("Captura cuánto te dan y te decimos el cambio.")
-    expect(activo.codiAyuda).toBe("Tu cliente lo escanea desde la app de su banco.")
+    expect(activo.codiAyuda).toBe("Tu cliente escanea el QR con la app de su banco.")
     expect(activo.codiPastilla).toBe("Sin comisión")
     expect(activo.codiHabilitado).toBe(true)
     expect(activo.dividir).toBe(false)
