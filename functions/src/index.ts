@@ -12,7 +12,7 @@ import {
   registrarNegocio as registrar,
   type EntradaAlta,
 } from "../../src/negocio/dominio/operaciones.ts"
-import { crearCobroQr as crearQr, unificarCobro as unificar, vencerReloj } from "../../src/cobro/operaciones.ts"
+import { crearCobroPn as crearPn, crearCobroQr as crearQr, unificarCobro as unificar, vencerReloj } from "../../src/cobro/operaciones.ts"
 import { asegurarQrFijo, consultarPagosQrFijo, type ResultadoLigue } from "../../src/cobro/qr-fijo.ts"
 import { crearClientePey } from "../../src/negocio/dominio/pey.ts"
 import { verificarFirma } from "../../src/negocio/dominio/firma.ts"
@@ -118,6 +118,19 @@ export const crearCobroQr = onCall({ secrets: [peyApiKey] }, async (request) => 
     const pedidoId = texto(datos.pedidoId)
     if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
     return await crearQr(uidDe(request), pedidoId, almacenFirestore(), cliente(), () => Date.now(), datos.parte)
+  } catch (error) {
+    throw traducir(error)
+  }
+})
+
+/** Aviso CoDi. `telefono` son 10 números; null reenvía al mismo sin pedirlo otra vez. */
+export const crearCobroPn = onCall({ secrets: [peyApiKey] }, async (request) => {
+  try {
+    const datos = request.data && typeof request.data === "object" ? (request.data as Record<string, unknown>) : {}
+    const pedidoId = texto(datos.pedidoId)
+    if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
+    const telefono = typeof datos.telefono === "string" ? datos.telefono : null
+    return await crearPn(uidDe(request), pedidoId, telefono, almacenFirestore(), cliente(), () => Date.now())
   } catch (error) {
     throw traducir(error)
   }
