@@ -166,7 +166,13 @@ function Catalogo({ ticket }: { ticket: boolean }) {
 function Metodo({ generando }: { generando: boolean }) {
   return (
     <main className="n-cobrar">
-      <EncabezadoMovil titulo="Cobrar" subtitulo="Ticket #0043 · 4 productos" etiqueta="Regresar al ticket" alRegresar={() => undefined} />
+      <EncabezadoMovil
+        titulo="Cobrar"
+        subtitulo="Ticket #0043 · 4 productos"
+        etiqueta="Regresar al ticket"
+        alRegresar={() => undefined}
+        accion={<button className="n-icono n-ajustes-cobro" type="button" aria-label="Ajustes"><Icono nombre="ajustes" tamano={24} /></button>}
+      />
       <p className="n-total-cobrar"><span>Total a cobrar</span><strong>$122.00</strong></p>
       <div className="n-metodos">
         <button className={generando ? "n-metodo n-metodo-espera" : "n-metodo"} type="button">
