@@ -26,6 +26,8 @@ import {
   detalleCuentaDividida,
   etiquetaLibre,
   filtrarPorNombre,
+  productosEnVenta,
+  sePuedeRehacer,
   pesos,
   pesosFijos,
   puedeCancelar,
@@ -120,6 +122,12 @@ describe("catálogo", () => {
     const productos = [{ nombre: "Café americano" }, { nombre: "Tamal verde" }]
     expect(filtrarPorNombre(productos, "")).toHaveLength(2)
     expect(filtrarPorNombre(productos, "  café ").map((producto) => producto.nombre)).toEqual(["Café americano"])
+    const catalogo = [
+      { nombre: "Capuchino", categoriaId: "cafe" },
+      { nombre: "Agua", categoriaId: "bebidas" },
+    ]
+    expect(productosEnVenta(catalogo, "bebidas", "").map((producto) => producto.nombre)).toEqual(["Agua"])
+    expect(productosEnVenta(catalogo, "bebidas", "Capuchino").map((producto) => producto.nombre)).toEqual(["Capuchino"])
     expect(detalleCobroListo({
       numero: 43,
       tipo: "venta",
@@ -345,6 +353,10 @@ describe("estados, pendientes e historial", () => {
       items: [{ productoId: "p", nombre: "Café", precioCentavos: 10, cantidad: 2 }],
     })
     const lineas = [{ productoId: "p", nombre: "Café", precioCentavos: 10, cantidad: 2 }]
+    expect(sePuedeRehacer(abierto, ahora)).toBe(true)
+    expect(sePuedeRehacer(cobrando, ahora)).toBe(false)
+    expect(sePuedeRehacer(vencido, ahora)).toBe(true)
+    expect(sePuedeRehacer(conPago, ahora)).toBe(false)
     expect(mismoContenido(abierto, lineas)).toBe(true)
     expect(mismoContenido(abierto, [{ ...lineas[0], cantidad: 1 }])).toBe(false)
     expect(mismoContenido({ ...abierto, montos: [10, 10] }, lineas)).toBe(false)

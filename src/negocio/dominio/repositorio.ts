@@ -1,3 +1,4 @@
+import type { PlanRestante } from "../../cobro/division.ts"
 import type { AvisoNuevo, CobroGuardado, CobroNuevo, PedidoParaCobro } from "../../cobro/modelo.ts"
 import type { PagoQr } from "../../cobro/pey-qr.ts"
 import type { ResultadoPago } from "../../cobro/resolucion.ts"
@@ -47,7 +48,7 @@ export interface RepositorioNegocio {
   guardarCobroQr(datos: CobroNuevo): Promise<void>
   guardarCobroAviso(datos: AvisoNuevo): Promise<void>
   leerTelefonoAviso(transactionId: string): Promise<string | null>
-  fijarPlan(uid: string, pedidoId: string, montos: number[] | null, parteEsperada: number, ahora: number): Promise<void>
+  fijarPlan(uid: string, pedidoId: string, ahora: number): Promise<PlanRestante>
   enfocarCobro(uid: string, pedidoId: string, cobroId: string): Promise<void>
   leerCobroQr(uid: string, pedidoId: string, cobroId: string): Promise<CobroGuardado | null>
   marcarCobroVencido(uid: string, pedidoId: string, cobroId: string): Promise<void>

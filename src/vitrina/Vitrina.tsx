@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import logo from "../acceso/activos/logo-yakedo.svg"
 import marca from "../acceso/activos/icono-yakedo.svg"
 import { LISTA_INICIAL } from "../cobro/bancos.ts"
@@ -31,6 +31,7 @@ import {
   vistaCobroLibre,
   type PedidoLeido,
 } from "../venta/dominio.ts"
+import { AvisoError } from "../venta/aviso-error.tsx"
 import { GiroQr, Icono } from "../venta/iconos.tsx"
 
 const PANTALLAS = [
@@ -58,10 +59,17 @@ function pantallaPedida(): Pantalla {
 
 export function Vitrina() {
   const [pantalla, setPantalla] = useState<Pantalla>(pantallaPedida)
+  const [errorVisible, setErrorVisible] = useState(() => new URLSearchParams(window.location.search).get("error") === "1")
+  const pantallaAnterior = useRef(pantalla)
+  useEffect(() => {
+    if (pantallaAnterior.current === pantalla) return
+    pantallaAnterior.current = pantalla
+    setErrorVisible(false)
+  }, [pantalla])
   return (
     <div className={pantalla === "ticket" || pantalla === "ticket-vacio" ? "n-app n-ticket-abierto" : "n-app"} data-pantalla={pantalla}>
       {pantalla === "catalogo" || pantalla === "ticket" || pantalla === "buscar" || pantalla === "ticket-vacio" ? (
-        <Catalogo ticket={pantalla === "ticket" || pantalla === "ticket-vacio"} vacio={pantalla === "ticket-vacio"} consulta={pantalla === "buscar" ? "café" : ""} />
+        <Catalogo ticket={pantalla === "ticket" || pantalla === "ticket-vacio"} vacio={pantalla === "ticket-vacio"} consulta={pantalla === "buscar" ? "Capuchino" : ""} />
       ) : null}
       {pantalla === "metodo" || pantalla === "generando" ? <Metodo generando={pantalla === "generando"} /> : null}
       {pantalla === "qr" || pantalla === "ayuda" ? <Qr ayuda={pantalla === "ayuda"} /> : null}
@@ -83,6 +91,9 @@ export function Vitrina() {
       {pantalla === "producto" ? <Producto /> : null}
       {pantalla === "categoria" ? <Categoria /> : null}
       {pantalla === "aviso" ? <Aviso /> : null}
+      {errorVisible ? (
+        <AvisoError texto="No se pudo reunir el saldo. Esta cuenta ya está cubierta." alCerrar={() => setErrorVisible(false)} />
+      ) : null}
     </div>
   )
 }
@@ -125,7 +136,7 @@ function Catalogo({ ticket, vacio = false, consulta = "" }: { ticket: boolean; v
         </div>
         <div className="n-chips">
           {["Café", "Bebidas", "Tamales", "Gorditas", "Crepas", "Pan dulce"].map((nombre, indice) => (
-            <button key={nombre} className={indice === 0 ? "n-chip n-chip-activa" : "n-chip"} type="button">
+            <button key={nombre} className={(consulta ? indice === 1 : indice === 0) ? "n-chip n-chip-activa" : "n-chip"} type="button">
               <span>{nombre.slice(0, 2)}</span>
               {nombre}
             </button>

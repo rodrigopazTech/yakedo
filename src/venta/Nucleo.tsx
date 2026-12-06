@@ -1,6 +1,6 @@
 import { DividirMonto, PagoDividido, TicketConsolidado } from "../cobro/cuenta-dividida.tsx"
 import dividir from "../cobro/activos/dividir.svg"
-import type { PlanUnificado, QrListo } from "../cobro/operaciones.ts"
+import { mensajeDeServidor, type PlanUnificado, type QrListo } from "../cobro/operaciones.ts"
 import { pantallaAlCobrar, type PiezaAsignada } from "../cobro/division.ts"
 import { lineasDeCajita, textoDesglose } from "../cobro/division-producto.ts"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
@@ -31,9 +31,11 @@ import {
 } from "../cobro/almacen-tablet.ts"
 import { HojaLigarPagos, PantallaSinRed, QrEnTicket } from "../cobro/pantalla-sin-internet.tsx"
 import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
+import { AVISO_ERROR_MS, AvisoError } from "./aviso-error.tsx"
 import { accionAtras, type AccionAtras } from "../interfaz/historial-atras.ts"
 import { PantallaCobroLibre } from "./pantalla-libre.tsx"
 import { TarjetaPendiente } from "./pendiente.tsx"
+import { rehechoDeLibre, rehechoDeVenta } from "./rehacer.ts"
 import { Teclado } from "./teclado.tsx"
 import {
   faltaSincronizar,
@@ -76,7 +78,7 @@ import {
   datosCobroLibre,
   detalleCobroListo,
   detalleCuentaDividida,
-  filtrarPorNombre,
+  productosEnVenta,
   etiquetaConfirmarEfectivo,
   etiquetaIntento,
   estadoVisible,
@@ -93,6 +95,7 @@ import {
   iniciales,
   limitarNombre,
   mismoContenido,
+  sePuedeRehacer,
   notaPagoOtroDia,
   notaPorDevolver,
   pedidosDelDia,
@@ -348,6 +351,14 @@ export function Nucleo({
   const [dialogoCancelar, setDialogoCancelar] = useState<PedidoLeido | null>(null)
   const [retomar, setRetomar] = useState<PedidoLeido | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    setError(null)
+  }, [vista])
+  useEffect(() => {
+    if (!error) return
+    const id = window.setTimeout(() => setError(null), AVISO_ERROR_MS)
+    return () => window.clearTimeout(id)
+  }, [error])
   const [cobroUi, setCobroUi] = useState<CobroPantalla | null>(null)
   const [restante, setRestante] = useState(0)
   const [hojaBancos, setHojaBancos] = useState(false)
@@ -382,6 +393,8 @@ export function Nucleo({
   const efectivoParteFn = useMemo(() => httpsCallable(functions, "cobrarParteEfectivo"), [functions])
   const vencerQr = useMemo(() => httpsCallable(functions, "vencerCobro"), [functions])
   const unificarPlan = useMemo(() => httpsCallable(functions, "unificarCobro"), [functions])
+  const rehacerPlan = useMemo(() => httpsCallable(functions, "rehacerPedido"), [functions])
+  const borradorId = useRef<string | null>(null)
   const listarPagos = useMemo(() => httpsCallable(functions, "listarPagosQrFijo"), [functions])
   const ligarPago = useMemo(() => httpsCallable(functions, "ligarPagoQrFijo"), [functions])
   const creandoPedido = useRef(false)
@@ -724,6 +737,11 @@ export function Nucleo({
     return false
   }
 
+  function borradorDe(tipo: "venta" | "libre"): PedidoLeido | null {
+    if (!pedidoCobro || borradorId.current !== pedidoCobro.id || pedidoCobro.tipo !== tipo) return null
+    return sePuedeRehacer(pedidoCobro, Date.now()) ? pedidoCobro : null
+  }
+
   function registrarLocal(tipo: "venta" | "libre", concepto: string | null, items: LineaTicket[], total: number): VentaLocal | null {
     const venta = ventaLocalNueva({
       prefijo: leerPrefijo(),
@@ -752,10 +770,7 @@ export function Nucleo({
     productos.some((producto) => producto.categoriaId === null),
   )
   const chipActivo = chips.some((chip) => chip.id === categoriaVenta) ? categoriaVenta : (chips[0]?.id ?? null)
-  const enVenta = filtrarPorNombre(
-    productos.filter((producto) => (chipActivo === "sin" || chipActivo === null ? producto.categoriaId === null : producto.categoriaId === chipActivo)),
-    consulta,
-  )
+  const enVenta = productosEnVenta(productos, chipActivo, consulta)
   const chipsEditor = chipsEdicion(
     categorias,
     productos.some((producto) => producto.categoriaId === null),
@@ -778,6 +793,7 @@ export function Nucleo({
     if (!montos && sinInternet) {
       const venta = registrarLocal("venta", null, lineas, lineas.reduce((suma, linea) => suma + linea.precioCentavos * linea.cantidad, 0))
       if (!venta) return
+      borradorId.current = null
       setLineas([])
       setError(null)
       setVista("sin-red")
@@ -787,6 +803,35 @@ export function Nucleo({
     if (!montos && pedidoCobro && mismoContenido(pedidoCobro, lineas)) {
       setError(null)
       setVista("cobrar")
+      return
+    }
+    const borrador = borradorDe("venta")
+    if (borrador) {
+      creandoPedido.current = true
+      setError(null)
+      try {
+        const items = lineas.map((linea) => ({ ...linea }))
+        const resultado = await rehacerPlan({ pedidoId: borrador.id, ...rehechoDeVenta(items, montos, reparto) })
+        const total = (resultado.data as { total?: number }).total ?? items.reduce((suma, linea) => suma + linea.precioCentavos * linea.cantidad, 0)
+        setPedidoCobro({
+          ...borrador,
+          items,
+          total,
+          montos,
+          reparto,
+          concepto: null,
+          cobroActivoId: null,
+          cobros: borrador.cobros.map((cobro) => cobro.estado === "pagado" ? cobro : { ...cobro, estado: "abandonado" as const }),
+        })
+        setLineas([])
+        if (montos) sessionStorage.setItem(`division-${uid}`, borrador.id)
+        setVista(montos ? "partes" : "cobrar")
+        void recargarPedidos()
+      } catch (fallo) {
+        setError(mensajeDeServidor(fallo, "No se pudo actualizar el pedido."))
+      } finally {
+        creandoPedido.current = false
+      }
       return
     }
     creandoPedido.current = true
@@ -814,6 +859,7 @@ export function Nucleo({
       }
       setPedidoCobro(pedido)
       setLineas([])
+      borradorId.current = null
       if (montos) sessionStorage.setItem(`division-${uid}`, pedido.id)
       setVista(montos ? "partes" : "cobrar")
       void recargarPedidos()
@@ -858,6 +904,7 @@ export function Nucleo({
     if (pedidoCobro?.tipo === "venta" && pedidoCobro.items.length > 0) {
       setLineas(pedidoCobro.items.map((item) => ({ ...item })))
     }
+    borradorId.current = pedidoCobro && sePuedeRehacer(pedidoCobro, Date.now()) ? pedidoCobro.id : null
     setError(null)
     setTicketMovil(true)
     setVista("venta")
@@ -926,6 +973,24 @@ export function Nucleo({
     }
     if (!exigirLinea()) return
     cobroMeta.current = { tipo: "libre", apartados: piezas(lineas) }
+    const borrador = borradorDe("libre")
+    if (borrador && !borrador.montos) {
+      if (borrador.total === datos.total && (borrador.concepto ?? null) === datos.concepto) {
+        setError(null)
+        setVista("cobrar")
+        return
+      }
+      try {
+        const resultado = await rehacerPlan({ pedidoId: borrador.id, ...rehechoDeLibre(datos.total, datos.concepto) })
+        const total = (resultado.data as { total?: number }).total ?? datos.total
+        setPedidoCobro({ ...borrador, total, concepto: datos.concepto, cobroActivoId: null })
+        setVista("cobrar")
+        void recargarPedidos()
+      } catch (fallo) {
+        setError(mensajeDeServidor(fallo, "No se pudo actualizar el pedido."))
+      }
+      return
+    }
     try {
       const creado = await crearPedidoLibre(db, uid, datos.total, datos.concepto)
       if (!creado) return
@@ -946,6 +1011,7 @@ export function Nucleo({
         cobros: [],
       }
       setPedidoCobro(pedido)
+      borradorId.current = null
       setVista("cobrar")
       void recargarPedidos()
     } catch {
@@ -1001,6 +1067,19 @@ export function Nucleo({
     const datos = datosCobroLibre(libreTexto, libreConcepto)
     if (!datos || !exigirLinea()) return
     cobroMeta.current = { tipo: "libre", apartados: piezas(lineas) }
+    const borrador = borradorDe("libre")
+    if (borrador) {
+      try {
+        const resultado = await rehacerPlan({ pedidoId: borrador.id, ...rehechoDeLibre(datos.total, datos.concepto, montos) })
+        const total = (resultado.data as { total?: number }).total ?? datos.total
+        setPedidoCobro({ ...borrador, total, concepto: datos.concepto, montos, cobroActivoId: null })
+        setVista("partes")
+        void recargarPedidos()
+      } catch (fallo) {
+        setError(mensajeDeServidor(fallo, "No se pudo actualizar el pedido."))
+      }
+      return
+    }
     try {
       const creado = await crearPedidoLibre(db, uid, datos.total, datos.concepto, montos)
       if (!creado) return
@@ -1022,6 +1101,7 @@ export function Nucleo({
         montos,
       }
       setPedidoCobro(pedido)
+      borradorId.current = null
       setVista("partes")
       void recargarPedidos()
     } catch {
@@ -1273,6 +1353,7 @@ export function Nucleo({
     : null
 
   function volverAlCatalogo() {
+    borradorId.current = null
     setTicketMovil(false)
     setPanel(false)
     setDetalleId(null)
@@ -1327,15 +1408,31 @@ export function Nucleo({
     try {
       const resultado = await unificarPlan({ pedidoId: pedidoCobro.id })
       const plan = resultado.data as PlanUnificado
+      const cobros = pedidoCobro.cobros.map((cobro) =>
+        cobro.estado === "pagado" || cobro.estado === "vencido" || cobro.estado === "abandonado"
+          ? cobro
+          : { ...cobro, estado: "vencido" as const },
+      )
+      try { sessionStorage.removeItem(`division-${uid}`) } catch { /* Safari privado no debe verse como fallo del cobro. */ }
       if (!plan.montos) {
-        sessionStorage.removeItem(`division-${uid}`)
-        setPedidoCobro({ ...pedidoCobro, montos: undefined, reparto: undefined })
+        setPedidoCobro({ ...pedidoCobro, montos: undefined, reparto: undefined, confirmaciones: undefined, cobroActivoId: null, cobros })
         setVista("cobrar")
         return
       }
-      setPedidoCobro({ ...pedidoCobro, montos: plan.montos, reparto: undefined })
-    } catch {
-      setError("No se pudo reunir el saldo. Espera a que venza el QR o inténtalo otra vez.")
+      const previas = pedidoCobro.confirmaciones ?? []
+      const confirmaciones = plan.montos.slice(0, plan.parte).map((monto, indice) => {
+        const previa = previas[indice]
+        return {
+          monto,
+          datePaid: previa?.datePaid ?? Date.now(),
+          transactionId: previa?.transactionId ?? null,
+          parte: indice,
+          medio: previa?.medio ?? "codi" as const,
+        }
+      })
+      setPedidoCobro({ ...pedidoCobro, montos: plan.montos, reparto: undefined, confirmaciones, cobroActivoId: null, cobros })
+    } catch (fallo) {
+      setError(mensajeDeServidor(fallo, "No se pudo reunir el saldo. Inténtalo otra vez."))
     } finally {
       setUnificando(false)
     }
@@ -1506,7 +1603,7 @@ export function Nucleo({
             ticket={ticket}
             fotos={fotos}
             avisoLibre={avisoLibre}
-            alVaciar={() => { setLineas([]); setAvisoLibre(null) }}
+            alVaciar={() => { borradorId.current = null; setLineas([]); setAvisoLibre(null) }}
             alCantidad={(id, delta) => setLineas((actuales) => cambiarCantidad(actuales, id, delta))}
             alCobrar={() => void cobrar()}
             alCerrar={() => setTicketMovil(false)}
@@ -2144,7 +2241,7 @@ export function Nucleo({
           alLigar={(pagoId, pedidoId) => void ligarSeleccionado(pagoId, pedidoId)}
         />
       ) : null}
-      {error ? <p className="n-error-flotante">{error}</p> : null}
+      {error ? <AvisoError texto={error} alCerrar={() => setError(null)} /> : null}
     </div>
   )
 
