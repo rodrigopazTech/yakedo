@@ -69,7 +69,7 @@ export function Vitrina() {
   return (
     <div className={pantalla === "ticket" || pantalla === "ticket-vacio" ? "n-app n-ticket-abierto" : "n-app"} data-pantalla={pantalla}>
       {pantalla === "catalogo" || pantalla === "ticket" || pantalla === "buscar" || pantalla === "ticket-vacio" ? (
-        <Catalogo ticket={pantalla === "ticket" || pantalla === "ticket-vacio"} vacio={pantalla === "ticket-vacio"} consulta={pantalla === "buscar" ? "café" : ""} />
+        <Catalogo ticket={pantalla === "ticket" || pantalla === "ticket-vacio"} vacio={pantalla === "ticket-vacio"} consulta={pantalla === "buscar" ? "Capuchino" : ""} />
       ) : null}
       {pantalla === "metodo" || pantalla === "generando" ? <Metodo generando={pantalla === "generando"} /> : null}
       {pantalla === "qr" || pantalla === "ayuda" ? <Qr ayuda={pantalla === "ayuda"} /> : null}
@@ -136,7 +136,7 @@ function Catalogo({ ticket, vacio = false, consulta = "" }: { ticket: boolean; v
         </div>
         <div className="n-chips">
           {["Café", "Bebidas", "Tamales", "Gorditas", "Crepas", "Pan dulce"].map((nombre, indice) => (
-            <button key={nombre} className={indice === 0 ? "n-chip n-chip-activa" : "n-chip"} type="button">
+            <button key={nombre} className={(consulta ? indice === 1 : indice === 0) ? "n-chip n-chip-activa" : "n-chip"} type="button">
               <span>{nombre.slice(0, 2)}</span>
               {nombre}
             </button>

@@ -5,7 +5,9 @@ import { aplicarPago, type Registro, type TxCobro } from "../../src/cobro/resolu
 import { cobroSigueVigente, type AvisoNuevo, type CobroGuardado, type CobroNuevo, type PedidoParaCobro } from "../../src/cobro/modelo.ts"
 import type { PagoQr } from "../../src/cobro/pey-qr.ts"
 import { codiDisponible, siguienteCuenta, type CuentaDocumento, type EstadoCuentaPey, type NegocioGuardado, type Privado } from "../../src/negocio/dominio/cuenta.ts"
+import { ErrorDeNegocio } from "../../src/negocio/dominio/operaciones.ts"
 import type { AltaPersistida, EstadoLocal, NuevaPersistida, RepositorioNegocio, ResultadoEstado } from "../../src/negocio/dominio/repositorio.ts"
+import { leerRehecho } from "../../src/venta/rehacer.ts"
 
 function mismaParte(guardada: unknown, pedida: number | undefined): boolean {
   const izquierda = typeof guardada === "number" ? guardada : null
@@ -451,6 +453,56 @@ export function operacionesQrFijo(db: Firestore = getFirestore()) {
       }))
     },
   }
+}
+
+/**
+ * Reescribe un pendiente que todavía no se cobró.
+ * El cliente no puede tocar items ni total: las reglas los protegen.
+ * Un QR vencido queda abandonado para que un pago tardío no cierre el pedido nuevo.
+ */
+export async function rehacerPedidoAbierto(
+  db: Firestore,
+  uid: string,
+  pedidoId: string,
+  ahora: number,
+  crudo: Record<string, unknown>,
+): Promise<{ numero: number; total: number }> {
+  const entrada = leerRehecho(crudo)
+  if (!entrada) throw new ErrorDeNegocio("datos", "Revisa el pedido antes de cobrarlo otra vez.")
+  const pedidoRef = db.doc(`negocios/${uid}/pedidos/${pedidoId}`)
+  return db.runTransaction(async (tx) => {
+    const pedido = await tx.get(pedidoRef)
+    if (!pedido.exists || pedido.get("estado") !== "Pendiente") {
+      throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
+    }
+    if (pedido.get("tipo") === "libre" ? entrada.tipo !== "libre" : entrada.tipo !== "venta") {
+      throw new ErrorDeNegocio("datos", "Este pedido ya no está pendiente.")
+    }
+    const confirmaciones = pedido.get("confirmaciones")
+    if (Array.isArray(confirmaciones) && confirmaciones.length > 0) {
+      throw new ErrorDeNegocio("cerrado", "Ya entró un pago de esta cuenta. No se puede cambiar.")
+    }
+    const cobros = await tx.get(pedidoRef.collection("cobros"))
+    for (const cobro of cobros.docs) {
+      const estado = typeof cobro.get("estado") === "string" ? cobro.get("estado") : "activo"
+      if (estado === "pagado" || cobroSigueVigente(estado, millis(cobro.get("venceEn")), ahora)) {
+        throw new ErrorDeNegocio("cobro-activo", "Hay un cobro activo. Espera a que venza o cóbralo.")
+      }
+    }
+    for (const cobro of cobros.docs) {
+      if (cobro.get("estado") !== "abandonado") tx.update(cobro.ref, { estado: "abandonado" })
+    }
+    tx.update(pedidoRef, {
+      items: entrada.items,
+      total: entrada.total,
+      concepto: entrada.concepto,
+      cobroActivoId: null,
+      ...(entrada.montos ? { montos: entrada.montos } : { montos: FieldValue.delete() }),
+      ...(entrada.reparto ? { reparto: entrada.reparto } : { reparto: FieldValue.delete() }),
+    })
+    const numero = pedido.get("numero")
+    return { numero: typeof numero === "number" ? numero : 0, total: entrada.total }
+  })
 }
 
 export type { EstadoCuentaPey }

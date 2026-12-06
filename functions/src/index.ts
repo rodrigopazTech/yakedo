@@ -1,8 +1,9 @@
 import { initializeApp } from "firebase-admin/app"
+import { getFirestore } from "firebase-admin/firestore"
 import { onCall, onRequest, HttpsError, type CallableRequest } from "firebase-functions/v2/https"
 import { defineSecret } from "firebase-functions/params"
 import { setGlobalOptions } from "firebase-functions/v2"
-import { almacenFirestore, operacionesQrFijo } from "./almacen.ts"
+import { almacenFirestore, operacionesQrFijo, rehacerPedidoAbierto } from "./almacen.ts"
 import {
   ErrorDeNegocio,
   cambiarClabe as cambiar,
@@ -131,6 +132,18 @@ export const crearCobroPn = onCall({ secrets: [peyApiKey] }, async (request) => 
     if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
     const telefono = typeof datos.telefono === "string" ? datos.telefono : null
     return await crearPn(uidDe(request), pedidoId, telefono, almacenFirestore(), cliente(), () => Date.now(), undefined, datos.parte)
+  } catch (error) {
+    throw traducir(error)
+  }
+})
+
+/** Reescribe el pendiente abierto. No llama a Pey. */
+export const rehacerPedido = onCall(async (request) => {
+  try {
+    const datos = request.data && typeof request.data === "object" ? (request.data as Record<string, unknown>) : {}
+    const pedidoId = texto(datos.pedidoId)
+    if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
+    return await rehacerPedidoAbierto(getFirestore(), uidDe(request), pedidoId, Date.now(), datos)
   } catch (error) {
     throw traducir(error)
   }
