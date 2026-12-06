@@ -209,7 +209,7 @@ export function PantallaVencido({
   const vista = vistaVencido(totalCentavos, numero)
   return (
     <main className="n-qr n-vencido">
-      <EncabezadoMovil titulo={vista.titulo} subtitulo={vista.subtitulo} etiqueta={vista.regresar} alRegresar={alCarrito} />
+      <EncabezadoMovil titulo={vista.titulo} subtitulo={vista.subtitulo} etiqueta={vista.regresar} sinFlecha alRegresar={alCarrito} />
       <span className="n-alerta" aria-hidden="true">!</span>
       <h2>{vista.vencido}</h2>
       <p>{vista.apoyo}</p>

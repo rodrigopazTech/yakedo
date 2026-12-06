@@ -739,6 +739,7 @@ export function PantallaAjustes({
       <EncabezadoMovil
         clase="n-encabezado ajustes-encabezado-movil"
         titulo="Ajustes"
+        subtitulo={nombreNegocio}
         etiqueta="Catálogo"
         cerrar
         alRegresar={() => alCatalogo?.()}
@@ -823,7 +824,10 @@ export function PantallaAjustes({
         </section>
         <section className="ajustes-tarjeta ajustes-sesion" aria-label="Sesión">
           <h2>Sesión</h2>
-          <p>Ciérrala si vas a prestar o cambiar el dispositivo.</p>
+          <p>
+            <span className="ajustes-sesion-tablet">Ciérrala si vas a prestar o cambiar la tablet.</span>
+            <span className="ajustes-sesion-movil">Ciérrala si vas a prestar o cambiar el celular.</span>
+          </p>
           <button
             className={hayCobroActivo ? "boton-cerrar boton-cerrar-bloqueado" : "boton-cerrar"}
             type="button"

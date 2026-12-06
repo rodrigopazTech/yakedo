@@ -76,6 +76,7 @@ import {
   detalleCuentaDividida,
   etiquetaConfirmarEfectivo,
   etiquetaIntento,
+  estadoVisible,
   etiquetaLibre,
   pastillaIntento,
   diaChip,
@@ -93,6 +94,7 @@ import {
   notaPorDevolver,
   pedidosDelDia,
   pesos,
+  reloj,
   pesosFijos,
   piezas,
   puedeCancelar,
@@ -103,6 +105,7 @@ import {
   textoBorrarCategoria,
   textoCancelar,
   textoEstado,
+  textoPiezas,
   textoQuitarProducto,
   textoRegresoLibre,
   totalesDelDia,
@@ -1422,11 +1425,8 @@ export function Nucleo({
             {!ticket.vacio ? (
               <div className="n-pie-venta">
                 <button className="n-pie-resumen" type="button" onClick={() => setTicketMovil(true)}>
-                  <span>
-                    <span>{ticket.piezas}</span>
-                    <strong>{pesos(ticket.total)}</strong>
-                  </span>
-                  <em>Ver ticket</em>
+                  <span>{ticket.piezas} · Ver ticket</span>
+                  <strong>{pesos(ticket.total)}</strong>
                 </button>
                 <button className="boton-principal" type="button" onClick={() => void cobrar()}>{ticket.cobrar}</button>
               </div>
@@ -1450,8 +1450,7 @@ export function Nucleo({
               <aside className="n-panel n-pendientes-panel" aria-label="Pendientes">
                 <EncabezadoMovil
                   clase="n-encabezado n-pendientes-movil"
-                  titulo="Pendientes"
-                  subtitulo={pendientes.length === 1 ? "1 pedido" : `${pendientes.length} pedidos`}
+                  titulo={`Pendientes (${pendientes.length})`}
                   etiqueta="Catálogo"
                   cerrar
                   alRegresar={() => setPanel(false)}
@@ -1470,12 +1469,20 @@ export function Nucleo({
                   const lineasPedido = pedido.tipo === "libre"
                     ? [etiquetaLibre(pedido.concepto)]
                     : pedido.items.map((item) => `${item.cantidad}× ${item.nombre}`)
+                  const nombres = pedido.tipo === "libre"
+                    ? etiquetaLibre(pedido.concepto)
+                    : pedido.items.map((item) => item.nombre).join(", ")
+                  const cantidad = pedido.tipo === "libre"
+                    ? 1
+                    : pedido.items.reduce((suma, item) => suma + item.cantidad, 0)
                   return (
                     <TarjetaPendiente
                       key={pedido.id}
                       hora={horaMexico(pedido.creadoEn)}
-                      numero={formatoNumero(pedido.numero)}
+                      numero={`Ticket ${formatoNumero(pedido.numero)}`}
                       lineas={lineasPedido}
+                      resumen={pedido.tipo === "libre" ? nombres : `${textoPiezas(cantidad)}${nombres ? ` · ${nombres}` : ""}`}
+                      total={pesos(pedido.total)}
                       estado={textoEstado(pedido, Date.now())}
                       puedeCancelar={puedeCancelar(pedido, Date.now())}
                       bloqueo={bloqueo}
@@ -1897,7 +1904,17 @@ export function Nucleo({
               ))}
             </ul>
           </section>
-          {detalle ? <Detalle pedido={detalle} ahora={Date.now()} subtitulo={nombre} alCerrar={() => setDetalleId(null)} alCancelar={() => setDialogoCancelar(detalle)} /> : null}
+          {detalle ? (
+            <Detalle
+              pedido={detalle}
+              ahora={Date.now()}
+              subtitulo={nombre}
+              alCerrar={() => setDetalleId(null)}
+              alCatalogo={() => { setDetalleId(null); setVista("venta") }}
+              alCobrar={() => abrirCobro(detalle)}
+              alCancelar={() => setDialogoCancelar(detalle)}
+            />
+          ) : null}
         </main>
       ) : null}
 
@@ -2233,43 +2250,62 @@ function DialogoSimple({
   )
 }
 
-function horaDelIntento(cobro: PedidoLeido["cobros"][number]): string {
-  const normal = cobro.pagos.find((item) => item.tipo === "normal")
-  if (normal) return horaMexico(normal.datePaid)
-  return horaMexico(cobro.venceEn)
+function detalleIntentoMovil(cobro: PedidoLeido["cobros"][number], ahora: number): string {
+  const pago = cobro.pagos.find((item) => item.tipo === "normal")
+  if (pago || cobro.estado === "pagado") return `Pagado a las ${horaMexico(pago?.datePaid ?? cobro.venceEn)}`
+  if (cobro.venceEn <= ahora || cobro.estado === "vencido") return `Venció a las ${horaMexico(cobro.venceEn)}`
+  return `Vence a las ${horaMexico(cobro.venceEn)}`
 }
 
 function pastillaMovil(cobro: PedidoLeido["cobros"][number], ahora: number): string {
   const normal = cobro.pagos.find((item) => item.tipo === "normal")
   if (normal || cobro.estado === "pagado") return "Pagado"
-  if (cobro.venceEn <= ahora || cobro.estado === "vencido") return "Venció"
-  return pastillaIntento(cobro, ahora)
+  if (cobro.venceEn <= ahora || cobro.estado === "vencido") return "Vencido"
+  return `Cobrando ${reloj(cobro.venceEn - ahora)}`
 }
 
-export function Detalle({ pedido, ahora, subtitulo, alCerrar, alCancelar }: { pedido: PedidoLeido; ahora: number; subtitulo?: string; alCerrar?: () => void; alCancelar: () => void }) {
+function visibleIntento(cobro: PedidoLeido["cobros"][number], ahora: number): string {
+  if (pastillaMovil(cobro, ahora) === "Vencido") return "vencido"
+  if (pastillaMovil(cobro, ahora).startsWith("Cobrando")) return "cobrando"
+  return "pagado"
+}
+
+export function Detalle({ pedido, ahora, subtitulo, alCerrar, alCatalogo, alCobrar, alCancelar }: { pedido: PedidoLeido; ahora: number; subtitulo?: string; alCerrar?: () => void; alCatalogo?: () => void; alCobrar?: () => void; alCancelar: () => void }) {
   const bloqueo = textoBloqueoCancelar(pedido, ahora)
   const cobro = pedido.cobros[0]
   const pago = cobro?.pagos.find((item) => item.tipo === "normal")
   const estado = filaConPagoNoEsperado(pedido) ? "pago no esperado" : textoEstado(pedido, ahora)
+  const visible = filaConPagoNoEsperado(pedido) ? "aviso" : estadoVisible(pedido, ahora)
+  const instante = pedido.estado === "Pagado" ? (pedido.pagadoEn ?? pedido.creadoEn) : pedido.creadoEn
+  const marca = `${fechaBarra(instante)} · ${horaMexico(instante)}`
   const linea = pedido.estado === "Cancelado" && pedido.canceladoEn
     ? `Cancelado a las ${horaMexico(pedido.canceladoEn)}`
     : pedido.estado === "Pagado" && pedido.metodo === "codi"
-      ? `${fechaBarra(pedido.pagadoEn ?? pedido.creadoEn)} · ${horaMexico(pedido.pagadoEn ?? pedido.creadoEn)} · Pagado con CoDi`
+      ? `${marca} · Pagado con CoDi`
       : pedido.estado === "Pagado"
-        ? `${fechaBarra(pedido.pagadoEn ?? pedido.creadoEn)} · ${horaMexico(pedido.pagadoEn ?? pedido.creadoEn)} · Pagado en efectivo`
-        : pedido.estado === "Pendiente" && bloqueo
-          ? "Sin pagar"
-          : textoEstado(pedido, ahora)
-  const estadoRepetido = Boolean(bloqueo) || linea === estado
+        ? `${marca} · Pagado en efectivo`
+        : `${marca} · Sin pagar`
   return (
     <aside className="n-detalle">
-      {alCerrar ? <EncabezadoMovil titulo="Historial" subtitulo={subtitulo} etiqueta="Historial" alRegresar={alCerrar} /> : null}
+      {alCerrar ? (
+        <EncabezadoMovil
+          titulo="Historial"
+          subtitulo={subtitulo}
+          etiqueta="Historial"
+          cerrar
+          conservarFlecha
+          alRegresar={alCerrar}
+          alCerrar={alCatalogo ?? alCerrar}
+        />
+      ) : null}
       <header>
         <h2>Ticket {formatoNumero(pedido.numero)}</h2>
-        <em data-estado={filaConPagoNoEsperado(pedido) ? "Aviso" : pedido.estado}>{estado}</em>
+        <em data-estado={filaConPagoNoEsperado(pedido) ? "Aviso" : pedido.estado} data-visible={visible}>
+          {visible === "cobrando" ? <span className="n-solo-movil"><Icono nombre="reloj" tamano={16} /></span> : null}
+          {estado}
+        </em>
       </header>
-      <p className={estadoRepetido ? "n-detalle-estado-repetido" : undefined}>{linea}</p>
-      {bloqueo ? <p className="n-detalle-estado-repetido">{textoEstado(pedido, ahora)}</p> : null}
+      <p>{linea}</p>
       <ul>
         {pedido.tipo === "libre" ? (
           <li>
@@ -2294,12 +2330,12 @@ export function Detalle({ pedido, ahora, subtitulo, alCerrar, alCancelar }: { pe
         return <li key={i}><span>Pago {i+1}</span><span>{textoParte}</span>{desglose ? <span>{desglose}</span> : null}<b>{pesosFijos(m)}</b></li>
       })}</ul>}
       <dl>
-        <div><dt>Método</dt><dd>{pedido.metodo === "codi" ? (pedido.cobros.some((item) => item.medio === "aviso" && item.pagos.some((pagoItem) => pagoItem.tipo === "normal")) ? TEXTO_METODO_AVISO : "CoDi · QR") : pedido.metodo === "efectivo" ? "Efectivo" : "Sin pagar"}</dd></div>
+        <div className="n-detalle-meta"><dt>Método</dt><dd>{pedido.metodo === "codi" ? (pedido.cobros.some((item) => item.medio === "aviso" && item.pagos.some((pagoItem) => pagoItem.tipo === "normal")) ? TEXTO_METODO_AVISO : "CoDi · QR") : pedido.metodo === "efectivo" ? "Efectivo" : "Sin pagar"}</dd></div>
         {pago ? <div><dt>Confirmado por</dt><dd>Webhook del banco · {horaCompleta(pago.datePaid)}</dd></div> : null}
         {pedido.efectivo ? <div><dt>Recibido</dt><dd>{pesosFijos(pedido.efectivo.recibido)}</dd></div> : null}
         {pedido.efectivo ? <div><dt>Cambio</dt><dd>{pesosFijos(pedido.efectivo.cambio)}</dd></div> : null}
-        <div><dt>Referencia</dt><dd>{formatoNumero(pedido.numero)}{pedido.numeroProvisional ? ` · ${TEXTO_PROVISIONAL} ${pedido.numeroProvisional}` : ""}</dd></div>
-        {cobro ? <div><dt>Cobro generado</dt><dd>{horaMexico(cobro.creadoEn)} · vencía {horaMexico(cobro.venceEn)}</dd></div> : null}
+        <div className="n-detalle-meta"><dt>Referencia</dt><dd>{formatoNumero(pedido.numero)}{pedido.numeroProvisional ? ` · ${TEXTO_PROVISIONAL} ${pedido.numeroProvisional}` : ""}</dd></div>
+        {cobro ? <div className="n-detalle-meta"><dt>Cobro generado</dt><dd>{horaMexico(cobro.creadoEn)} · vencía {horaMexico(cobro.venceEn)}</dd></div> : null}
       </dl>
       {pedido.cobros.length > 0 ? (
         <div>
@@ -2310,14 +2346,20 @@ export function Detalle({ pedido, ahora, subtitulo, alCerrar, alCancelar }: { pe
                 <span>{horaMexico(item.creadoEn)}</span>
                 <span>{item.medio === "aviso" ? TEXTO_INTENTO_AVISO : "QR en pantalla"}</span>
                 <span className="n-intento-tablet">{etiquetaIntento(item, ahora)}</span>
-                <span className="n-intento-movil">{horaDelIntento(item)}</span>
+                <span className="n-intento-movil n-intento-detalle">{detalleIntentoMovil(item, ahora)}</span>
                 {item.pagos.some((pagoItem) => pagoItem.tipo === "duplicado" || pagoItem.tipo === "no_esperado") ? <small>{TEXTO_DEVUELVE}</small> : null}
                 <em className="n-intento-tablet">{pastillaIntento(item, ahora)}</em>
-                <em className="n-intento-movil">{pastillaMovil(item, ahora)}</em>
+                <em className="n-intento-movil" data-visible={visibleIntento(item, ahora)}>
+                  {visibleIntento(item, ahora) === "cobrando" ? <span className="n-solo-movil"><Icono nombre="reloj" tamano={16} /></span> : null}
+                  {pastillaMovil(item, ahora)}
+                </em>
               </li>
             ))}
           </ul>
         </div>
+      ) : null}
+      {pedido.estado === "Pendiente" && alCobrar ? (
+        <button className="boton-principal n-detalle-cobrar" type="button" onClick={alCobrar}>Cobrar {pesos(pedido.total)}</button>
       ) : null}
       {pedido.estado === "Pendiente" ? (
         <div className="n-detalle-cancelar">

@@ -131,11 +131,8 @@ function Catalogo({ ticket }: { ticket: boolean }) {
         </div>
         <div className="n-pie-venta">
           <button className="n-pie-resumen" type="button">
-            <span>
-              <span>4 productos</span>
-              <strong>$122</strong>
-            </span>
-            <em>Ver ticket</em>
+            <span>4 productos · Ver ticket</span>
+            <strong>$122</strong>
           </button>
           <button className="boton-principal" type="button">Cobrar $122</button>
         </div>
@@ -386,7 +383,7 @@ function Historial({ detalle }: { detalle: boolean }) {
       </section>
       {detalle ? (
         <aside className="n-detalle">
-          <EncabezadoMovil titulo="Historial" subtitulo="Cafetería La Esquina" etiqueta="Historial" alRegresar={() => undefined} />
+          <EncabezadoMovil titulo="Historial" subtitulo="Cafetería La Esquina" etiqueta="Historial" cerrar conservarFlecha alRegresar={() => undefined} alCerrar={() => undefined} />
           <header>
             <h2>Ticket #0037</h2>
             <em data-estado="Pagado">Pagado</em>
@@ -428,11 +425,14 @@ const AHORA_COBRO = Date.parse("2026-12-06T18:00:00.000Z")
 function pedidoConCobro(): PedidoLeido {
   return {
     id: "pedido-cobro",
-    numero: 37,
+    numero: 41,
     tipo: "venta",
     concepto: null,
-    items: [{ productoId: "capuchino", nombre: "Capuchino", precioCentavos: 4500, cantidad: 1 }],
-    total: 4500,
+    items: [
+      { productoId: "capuchino", nombre: "Capuchino", precioCentavos: 4500, cantidad: 1 },
+      { productoId: "concha", nombre: "Concha", precioCentavos: 2000, cantidad: 1 },
+    ],
+    total: 6500,
     estado: "Pendiente",
     creadoEn: AHORA_COBRO - 60_000,
     pagadoEn: null,
@@ -441,9 +441,16 @@ function pedidoConCobro(): PedidoLeido {
     efectivo: null,
     cobroActivoId: "cobro-1",
     cobros: [{
+      id: "cobro-0",
+      creadoEn: AHORA_COBRO - 40 * 60_000,
+      venceEn: AHORA_COBRO - 34 * 60_000,
+      estado: "vencido",
+      pagos: [],
+      medio: "qr",
+    }, {
       id: "cobro-1",
-      creadoEn: AHORA_COBRO - 9_000,
-      venceEn: AHORA_COBRO + (5 * 60 + 51) * 1000,
+      creadoEn: AHORA_COBRO - 5 * 60_000,
+      venceEn: AHORA_COBRO + (3 * 60 + 40) * 1000,
       estado: "activo",
       pagos: [],
       medio: "qr",
@@ -458,7 +465,7 @@ function HistorialCobro() {
         <EncabezadoMovil titulo="Historial" subtitulo="Cafetería La Esquina" etiqueta="Catálogo" cerrar alRegresar={() => undefined} />
         <h2>Hoy · sábado 6 de diciembre</h2>
       </section>
-      <Detalle pedido={pedidoConCobro()} ahora={AHORA_COBRO} subtitulo="Cafetería La Esquina" alCerrar={() => undefined} alCancelar={() => undefined} />
+      <Detalle pedido={pedidoConCobro()} ahora={AHORA_COBRO} subtitulo="Cafetería La Esquina" alCerrar={() => undefined} alCatalogo={() => undefined} alCobrar={() => undefined} alCancelar={() => undefined} />
     </main>
   )
 }
@@ -486,8 +493,7 @@ function Pendientes() {
         <aside className="n-panel n-pendientes-panel" aria-label="Pendientes">
           <EncabezadoMovil
             clase="n-encabezado n-pendientes-movil"
-            titulo="Pendientes"
-            subtitulo="2 pedidos"
+            titulo="Pendientes (2)"
             etiqueta="Catálogo"
             cerrar
             alRegresar={() => undefined}
@@ -501,20 +507,24 @@ function Pendientes() {
           </header>
           <p className="n-pendientes-apoyo">{TEXTO_PENDIENTES_APOYO}</p>
           <TarjetaPendiente
-            hora="11:04"
-            numero="#0044"
-            lineas={["1× Capuchino"]}
-            estado="Cobrando 5:32"
+            hora="12:20"
+            numero="Ticket #0041"
+            lineas={["1× Capuchino", "1× Concha"]}
+            resumen="2 productos · Capuchino, Concha"
+            total="$65"
+            estado="Cobrando 3:40"
             puedeCancelar={false}
-            bloqueo="Hay un cobro activo. Espera a que venza (5:32) o cóbralo."
+            bloqueo="Hay un cobro activo. Espera a que venza (3:40) o cóbralo."
             alCancelar={() => undefined}
             alCobrar={() => undefined}
           />
           <TarjetaPendiente
-            hora="10:41"
-            numero="#0041"
-            lineas={["2× Café americano", "1× Tamal verde"]}
-            estado="Pendiente"
+            hora="11:22"
+            numero="Ticket #0037"
+            lineas={["1× Capuchino"]}
+            resumen="1 producto · Capuchino"
+            total="$45"
+            estado="Pendiente · cobro vencido"
             puedeCancelar
             bloqueo={null}
             alCancelar={() => undefined}

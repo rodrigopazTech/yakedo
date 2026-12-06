@@ -46,7 +46,7 @@ describe("navegación de celular", () => {
 
   it("historial, pendientes, ajustes y cobro libre cierran; el ticket, el cobro y el detalle regresan", () => {
     expect(nucleo).toContain('titulo="Historial" subtitulo={nombre} etiqueta="Catálogo" cerrar')
-    expect(nucleo).toContain('titulo="Pendientes"')
+    expect(nucleo).toContain("Pendientes (${pendientes.length})")
     expect(nucleo).toContain("cerrar")
     expect(libre).toContain("cerrar")
     expect(ajustes).toContain('titulo="Ajustes"')
@@ -58,8 +58,12 @@ describe("navegación de celular", () => {
     expect(cobrar).toContain("EncabezadoMovil")
     expect(cobrar).not.toContain(" cerrar")
     const detalle = nucleo.slice(nucleo.indexOf("export function Detalle("))
-    expect(detalle).toContain('etiqueta="Historial" alRegresar={alCerrar}')
-    expect(detalle).not.toContain(" cerrar")
+    expect(detalle).toContain('etiqueta="Historial"')
+    expect(detalle).toContain("alRegresar={alCerrar}")
+    expect(detalle).toContain("conservarFlecha")
+    expect(detalle).toContain("alCerrar={alCatalogo ?? alCerrar}")
+    const vencido = readFileSync(new URL("../cobro/pantallas.tsx", import.meta.url), "utf8")
+    expect(vencido).toContain("sinFlecha")
   })
 
   it("los botones de pendientes quedan en una capa que recibe el toque", () => {
