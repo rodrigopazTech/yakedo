@@ -31,6 +31,9 @@ import {
 } from "../cobro/almacen-tablet.ts"
 import { HojaLigarPagos, PantallaSinRed, QrEnTicket } from "../cobro/pantalla-sin-internet.tsx"
 import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
+import { PantallaCobroLibre } from "./pantalla-libre.tsx"
+import { TarjetaPendiente } from "./pendiente.tsx"
+import { Teclado } from "./teclado.tsx"
 import {
   faltaSincronizar,
   qrVigente,
@@ -59,7 +62,6 @@ import {
 import { useModoSinInternet } from "../cobro/usar-sin-internet.ts"
 import logo from "../acceso/activos/logo-yakedo.svg"
 import marca from "../acceso/activos/icono-yakedo.svg"
-import iconoRegresar from "../acceso/activos/icono-regresar.svg"
 import {
   agregarProducto,
   ATAJOS_EFECTIVO,
@@ -1420,8 +1422,11 @@ export function Nucleo({
             {!ticket.vacio ? (
               <div className="n-pie-venta">
                 <button className="n-pie-resumen" type="button" onClick={() => setTicketMovil(true)}>
-                  <span>{ticket.piezas} · Ver ticket</span>
-                  <strong>{pesos(ticket.total)}</strong>
+                  <span>
+                    <span>{ticket.piezas}</span>
+                    <strong>{pesos(ticket.total)}</strong>
+                  </span>
+                  <em>Ver ticket</em>
                 </button>
                 <button className="boton-principal" type="button" onClick={() => void cobrar()}>{ticket.cobrar}</button>
               </div>
@@ -1441,36 +1446,42 @@ export function Nucleo({
             extra={sinInternet ? <QrEnTicket qr={qrEnPantalla} /> : null}
           />
           {panel ? (
-            <div className="n-velo">
-              <aside className="n-panel" aria-label="Pendientes">
-                <header>
+            <div className="n-velo n-pendientes-velo">
+              <aside className="n-panel n-pendientes-panel" aria-label="Pendientes">
+                <EncabezadoMovil
+                  clase="n-encabezado n-pendientes-movil"
+                  titulo="Pendientes"
+                  subtitulo={pendientes.length === 1 ? "1 pedido" : `${pendientes.length} pedidos`}
+                  etiqueta="Catálogo"
+                  cerrar
+                  alRegresar={() => setPanel(false)}
+                />
+                <header className="n-pendientes-tablet">
                   <div>
                     <h2>Pendientes ({pendientes.length})</h2>
                     <p>{TEXTO_PENDIENTES_APOYO}</p>
                   </div>
                   <button type="button" aria-label="Cerrar" onClick={() => setPanel(false)}><Icono nombre="cerrar" /></button>
                 </header>
+                <p className="n-pendientes-apoyo">{TEXTO_PENDIENTES_APOYO}</p>
+                {pendientes.length === 0 ? <p className="n-pendientes-vacio">Todavía no hay pedidos pendientes.</p> : null}
                 {pendientes.map((pedido) => {
                   const bloqueo = textoBloqueoCancelar(pedido, Date.now())
+                  const lineasPedido = pedido.tipo === "libre"
+                    ? [etiquetaLibre(pedido.concepto)]
+                    : pedido.items.map((item) => `${item.cantidad}× ${item.nombre}`)
                   return (
-                    <article key={pedido.id}>
-                      <p>{horaMexico(pedido.creadoEn)} · {formatoNumero(pedido.numero)}</p>
-                      <ul>
-                        {pedido.tipo === "libre" ? (
-                          <li>{etiquetaLibre(pedido.concepto)}</li>
-                        ) : (
-                          pedido.items.map((item) => (
-                            <li key={`${pedido.id}-${item.nombre}`}>{item.cantidad}× {item.nombre}</li>
-                          ))
-                        )}
-                      </ul>
-                      <strong>{textoEstado(pedido, Date.now())}</strong>
-                      <div>
-                        <button type="button" disabled={!puedeCancelar(pedido, Date.now())} onClick={() => setDialogoCancelar(pedido)}>Cancelar pedido</button>
-                        <button className="boton-principal" type="button" onClick={() => abrirCobro(pedido)}>Cobrar</button>
-                      </div>
-                      {bloqueo ? <small>{bloqueo}</small> : null}
-                    </article>
+                    <TarjetaPendiente
+                      key={pedido.id}
+                      hora={horaMexico(pedido.creadoEn)}
+                      numero={formatoNumero(pedido.numero)}
+                      lineas={lineasPedido}
+                      estado={textoEstado(pedido, Date.now())}
+                      puedeCancelar={puedeCancelar(pedido, Date.now())}
+                      bloqueo={bloqueo}
+                      alCancelar={() => setDialogoCancelar(pedido)}
+                      alCobrar={() => abrirCobro(pedido)}
+                    />
                   )
                 })}
               </aside>
@@ -1481,16 +1492,12 @@ export function Nucleo({
 
       {vista === "editar" ? (
         <main className="n-editar">
-          <header className="n-encabezado">
-            <button className="boton-regresar" type="button" onClick={() => setVista("venta")}>
-              <img src={iconoRegresar} alt="" width={22} height={22} />
-              Catálogo
-            </button>
-            <div>
-              <h1>Tu catálogo</h1>
-              <p>{productos.length} productos · {categorias.length} categorías</p>
-            </div>
-          </header>
+          <EncabezadoMovil
+            titulo="Tu catálogo"
+            subtitulo={`${productos.length} productos · ${categorias.length} categorías`}
+            etiqueta="Catálogo"
+            alRegresar={() => setVista("venta")}
+          />
           <div className="n-chips">
             {chipsEditor.map((chip) => (
               <button
@@ -1575,16 +1582,12 @@ export function Nucleo({
 
       {vista === "producto" && forma && formaVista ? (
         <main className="n-producto">
-          <header className="n-encabezado">
-            <button className="boton-regresar" type="button" onClick={() => setVista("editar")}>
-              <img src={iconoRegresar} alt="" width={22} height={22} />
-              Tu catálogo
-            </button>
-            <div>
-              <h1>{forma.id ? "Editar producto" : "Producto nuevo"}</h1>
-              {forma.id ? <p>{TEXTO_TICKETS_VIEJOS}</p> : null}
-            </div>
-          </header>
+          <EncabezadoMovil
+            titulo={forma.id ? "Editar producto" : "Producto nuevo"}
+            subtitulo={forma.id ? TEXTO_TICKETS_VIEJOS : null}
+            etiqueta="Tu catálogo"
+            alRegresar={() => setVista("editar")}
+          />
           <div className="n-forma">
             <label>
               Nombre
@@ -1652,53 +1655,16 @@ export function Nucleo({
       ) : null}
 
       {vista === "libre" ? (
-        <main className="n-libre-pantalla">
-          <header className="n-encabezado">
-            <button className="boton-regresar" type="button" onClick={() => setVista("venta")}>
-              <img src={iconoRegresar} alt="" width={22} height={22} />
-              Catálogo
-            </button>
-            <div>
-              <h1>{vistaLibre.titulo}</h1>
-              <p>{vistaLibre.apoyo}</p>
-            </div>
-          </header>
-          {vistaLibre.ticketGuardado ? <p className="n-libre-guardado">{vistaLibre.ticketGuardado}</p> : null}
-          <div className="n-libre-cuerpo">
-            <section>
-              <h2>{vistaLibre.pregunta}</h2>
-              <p className={vistaLibre.errorMonto ? "n-monto n-monto-error" : "n-monto"}>{vistaLibre.monto}</p>
-              {vistaLibre.sobreMaximo ? (
-                // UI PROVISIONAL: falta en Figma el texto final del monto máximo (el marco deja «$X»).
-                <p className="n-libre-ayuda n-error">{vistaLibre.ayudaMonto}</p>
-              ) : (
-                <p className={vistaLibre.errorMonto ? "n-libre-ayuda n-error" : "n-libre-ayuda"}>{vistaLibre.ayudaMonto}</p>
-              )}
-              <label>
-                {vistaLibre.conceptoEtiqueta}
-                <input
-                  value={libreConcepto}
-                  placeholder={vistaLibre.conceptoPlaceholder}
-                  onChange={(evento) => setLibreConcepto(limitarNombre(evento.target.value))}
-                />
-              </label>
-              <p className="n-libre-concepto-ayuda">
-                <span className={vistaLibre.alLimite ? "n-error" : ""}>{vistaLibre.ayudaConcepto}</span>
-                <span>{vistaLibre.contador}</span>
-              </p>
-            </section>
-            <aside>
-              <Teclado punto alTecla={(tecla) => setLibreTexto((actual) => escribirPrecio(actual, tecla))} />
-              <button className="boton-principal" type="button" disabled={!vistaLibre.puedeCobrar} onClick={() => void confirmarLibre()}>
-                {vistaLibre.cobrar}
-              </button>
-              <button className="boton-secundario n-libre-dividir" type="button" disabled={!vistaLibre.puedeDividir || sinInternet} onClick={() => { setDivisionLibre(true); setVista("dividir") }}>
-                Dividir cuenta
-              </button>
-              <p className="n-libre-despues">{vistaLibre.despues}</p>
-            </aside>
-          </div>
-        </main>
+        <PantallaCobroLibre
+          vista={vistaLibre}
+          concepto={libreConcepto}
+          alConcepto={(valor) => setLibreConcepto(limitarNombre(valor))}
+          alTecla={(tecla) => setLibreTexto((actual) => escribirPrecio(actual, tecla))}
+          alCerrar={() => setVista("venta")}
+          alCobrar={() => void confirmarLibre()}
+          alDividir={() => { setDivisionLibre(true); setVista("dividir") }}
+          dividirDeshabilitado={!vistaLibre.puedeDividir || sinInternet}
+        />
       ) : null}
 
       {vista === "cobrar" && cobrarVista && pedidoCobro ? (
@@ -1884,7 +1850,7 @@ export function Nucleo({
       {vista === "historial" ? (
         <main className="n-historial">
           <section>
-            <EncabezadoMovil titulo="Historial" subtitulo={nombre} etiqueta="Catálogo" alRegresar={() => setVista("venta")} />
+            <EncabezadoMovil titulo="Historial" subtitulo={nombre} etiqueta="Catálogo" cerrar alRegresar={() => setVista("venta")} />
             <div className="n-fechas">
               {[0, 1, 2, 3].map((diasAtras) => {
                 const instante = ahora - diasAtras * 86_400_000
@@ -2184,19 +2150,6 @@ function Ticket({
   )
 }
 
-function Teclado({ punto, alTecla }: { punto: boolean; alTecla: (tecla: string) => void }) {
-  const teclas = punto ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "borrar"] : ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "borrar"]
-  return (
-    <div className="n-teclado">
-      {teclas.map((tecla) => (
-        <button key={tecla} type="button" onClick={() => alTecla(tecla)}>
-          {tecla === "borrar" ? <Icono nombre="borrar" tamano={26} /> : tecla}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 function DialogoCategoria({
   modo,
   nombre,
@@ -2293,29 +2246,30 @@ function pastillaMovil(cobro: PedidoLeido["cobros"][number], ahora: number): str
   return pastillaIntento(cobro, ahora)
 }
 
-function Detalle({ pedido, ahora, subtitulo, alCerrar, alCancelar }: { pedido: PedidoLeido; ahora: number; subtitulo?: string; alCerrar?: () => void; alCancelar: () => void }) {
+export function Detalle({ pedido, ahora, subtitulo, alCerrar, alCancelar }: { pedido: PedidoLeido; ahora: number; subtitulo?: string; alCerrar?: () => void; alCancelar: () => void }) {
   const bloqueo = textoBloqueoCancelar(pedido, ahora)
   const cobro = pedido.cobros[0]
   const pago = cobro?.pagos.find((item) => item.tipo === "normal")
+  const estado = filaConPagoNoEsperado(pedido) ? "pago no esperado" : textoEstado(pedido, ahora)
+  const linea = pedido.estado === "Cancelado" && pedido.canceladoEn
+    ? `Cancelado a las ${horaMexico(pedido.canceladoEn)}`
+    : pedido.estado === "Pagado" && pedido.metodo === "codi"
+      ? `${fechaBarra(pedido.pagadoEn ?? pedido.creadoEn)} · ${horaMexico(pedido.pagadoEn ?? pedido.creadoEn)} · Pagado con CoDi`
+      : pedido.estado === "Pagado"
+        ? `${fechaBarra(pedido.pagadoEn ?? pedido.creadoEn)} · ${horaMexico(pedido.pagadoEn ?? pedido.creadoEn)} · Pagado en efectivo`
+        : pedido.estado === "Pendiente" && bloqueo
+          ? "Sin pagar"
+          : textoEstado(pedido, ahora)
+  const estadoRepetido = Boolean(bloqueo) || linea === estado
   return (
     <aside className="n-detalle">
       {alCerrar ? <EncabezadoMovil titulo="Historial" subtitulo={subtitulo} etiqueta="Historial" alRegresar={alCerrar} /> : null}
       <header>
         <h2>Ticket {formatoNumero(pedido.numero)}</h2>
-        <em data-estado={filaConPagoNoEsperado(pedido) ? "Aviso" : pedido.estado}>{filaConPagoNoEsperado(pedido) ? "pago no esperado" : textoEstado(pedido, ahora)}</em>
+        <em data-estado={filaConPagoNoEsperado(pedido) ? "Aviso" : pedido.estado}>{estado}</em>
       </header>
-      <p>
-        {pedido.estado === "Cancelado" && pedido.canceladoEn
-          ? `Cancelado a las ${horaMexico(pedido.canceladoEn)}`
-          : pedido.estado === "Pagado" && pedido.metodo === "codi"
-            ? `${fechaBarra(pedido.pagadoEn ?? pedido.creadoEn)} · ${horaMexico(pedido.pagadoEn ?? pedido.creadoEn)} · Pagado con CoDi`
-            : pedido.estado === "Pagado"
-              ? `${fechaBarra(pedido.pagadoEn ?? pedido.creadoEn)} · ${horaMexico(pedido.pagadoEn ?? pedido.creadoEn)} · Pagado en efectivo`
-              : pedido.estado === "Pendiente" && bloqueo
-                ? "Sin pagar"
-                : textoEstado(pedido, ahora)}
-      </p>
-      {bloqueo ? <p>{textoEstado(pedido, ahora)}</p> : null}
+      <p className={estadoRepetido ? "n-detalle-estado-repetido" : undefined}>{linea}</p>
+      {bloqueo ? <p className="n-detalle-estado-repetido">{textoEstado(pedido, ahora)}</p> : null}
       <ul>
         {pedido.tipo === "libre" ? (
           <li>
@@ -2366,9 +2320,11 @@ function Detalle({ pedido, ahora, subtitulo, alCerrar, alCancelar }: { pedido: P
         </div>
       ) : null}
       {pedido.estado === "Pendiente" ? (
-        <button type="button" disabled={!puedeCancelar(pedido, ahora)} onClick={alCancelar}>Cancelar pedido</button>
+        <div className="n-detalle-cancelar">
+          <button type="button" disabled={!puedeCancelar(pedido, ahora)} onClick={alCancelar}>Cancelar pedido</button>
+          {bloqueo ? <small>{bloqueo}</small> : null}
+        </div>
       ) : null}
-      {bloqueo ? <small>{bloqueo}</small> : null}
     </aside>
   )
 }

@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from "react"
+import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
 import logoGoogle from "./activos/google-g.png"
 import iconoAlerta from "./activos/icono-alerta.svg"
 import iconoCerrar from "./activos/icono-cerrar-sesion.svg"
@@ -726,7 +727,7 @@ export function PantallaAjustes({
 
   return (
     <main className="ajustes">
-      <header className="ajustes-encabezado">
+      <header className="ajustes-encabezado ajustes-encabezado-tablet">
         <button className="ajustes-catalogo" type="button" onClick={alCatalogo}>
           <img src={iconoRegresar} alt="" width={24} height={24} />
           Regresar
@@ -735,6 +736,13 @@ export function PantallaAjustes({
           <h1>Ajustes</h1>
         </div>
       </header>
+      <EncabezadoMovil
+        clase="n-encabezado ajustes-encabezado-movil"
+        titulo="Ajustes"
+        etiqueta="Catálogo"
+        cerrar
+        alRegresar={() => alCatalogo?.()}
+      />
       <div className="ajustes-contenido">
         <section className="ajustes-tarjeta" aria-label="Tu negocio">
           <h2>Tu negocio</h2>

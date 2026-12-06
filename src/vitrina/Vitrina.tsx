@@ -6,6 +6,11 @@ import { DividirMonto, PagoDividido } from "../cobro/cuenta-dividida.tsx"
 import type { QrListo } from "../cobro/operaciones.ts"
 import { DialogoAyuda, PantallaQr, PantallaVencido } from "../cobro/pantallas.tsx"
 import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
+import { PantallaAjustes } from "../acceso/pantallas.tsx"
+import { PantallaCobroLibre } from "../venta/pantalla-libre.tsx"
+import { Teclado } from "../venta/teclado.tsx"
+import { TarjetaPendiente } from "../venta/pendiente.tsx"
+import { Detalle } from "../venta/Nucleo.tsx"
 import {
   ATAJOS_EFECTIVO,
   TEXTO_CODI_AYUDA,
@@ -13,19 +18,22 @@ import {
   TEXTO_DETALLE_COBRO,
   TEXTO_EFECTIVO_AYUDA,
   TEXTO_NUEVA_VENTA,
+  TEXTO_PENDIENTES_APOYO,
   TEXTO_SIN_COMISION,
   TEXTO_YA_QUEDO,
   etiquetaConfirmarEfectivo,
   pesos,
   pesosFijos,
   regresoEn,
+  vistaCobroLibre,
+  type PedidoLeido,
 } from "../venta/dominio.ts"
 import { GiroQr, Icono } from "../venta/iconos.tsx"
 
 const PANTALLAS = [
   "catalogo", "ticket", "metodo", "generando", "qr", "ayuda", "vencido", "yaquedo", "efectivo",
   "dividir", "dividir-productos", "partes-generando", "partes-activo", "partes-pagado", "partes-bloqueado",
-  "historial", "historial-detalle",
+  "historial", "historial-detalle", "historial-cobro", "libre", "pendientes", "ajustes", "editar", "producto",
 ] as const
 type Pantalla = (typeof PANTALLAS)[number]
 
@@ -62,6 +70,12 @@ export function Vitrina() {
         <Partes modo={pantalla} />
       ) : null}
       {pantalla === "historial" || pantalla === "historial-detalle" ? <Historial detalle={pantalla === "historial-detalle"} /> : null}
+      {pantalla === "historial-cobro" ? <HistorialCobro /> : null}
+      {pantalla === "libre" ? <Libre /> : null}
+      {pantalla === "pendientes" ? <Pendientes /> : null}
+      {pantalla === "ajustes" ? <Ajustes /> : null}
+      {pantalla === "editar" ? <Editar /> : null}
+      {pantalla === "producto" ? <Producto /> : null}
     </div>
   )
 }
@@ -117,8 +131,11 @@ function Catalogo({ ticket }: { ticket: boolean }) {
         </div>
         <div className="n-pie-venta">
           <button className="n-pie-resumen" type="button">
-            <span>4 productos · Ver ticket</span>
-            <strong>$122</strong>
+            <span>
+              <span>4 productos</span>
+              <strong>$122</strong>
+            </span>
+            <em>Ver ticket</em>
           </button>
           <button className="boton-principal" type="button">Cobrar $122</button>
         </div>
@@ -336,7 +353,7 @@ function Historial({ detalle }: { detalle: boolean }) {
   return (
     <main className="n-historial">
       <section>
-        <EncabezadoMovil titulo="Historial" subtitulo="Cafetería La Esquina" etiqueta="Catálogo" alRegresar={() => undefined} />
+        <EncabezadoMovil titulo="Historial" subtitulo="Cafetería La Esquina" etiqueta="Catálogo" cerrar alRegresar={() => undefined} />
         <div className="n-fechas">
           {["Hoy", "Ayer", "Sáb 14", "Vie 13"].map((dia, indice) => (
             <button key={dia} type="button" aria-pressed={indice === 0}>{dia}</button>
@@ -402,6 +419,199 @@ function Historial({ detalle }: { detalle: boolean }) {
           </div>
         </aside>
       ) : null}
+    </main>
+  )
+}
+
+const AHORA_COBRO = Date.parse("2026-12-06T18:00:00.000Z")
+
+function pedidoConCobro(): PedidoLeido {
+  return {
+    id: "pedido-cobro",
+    numero: 37,
+    tipo: "venta",
+    concepto: null,
+    items: [{ productoId: "capuchino", nombre: "Capuchino", precioCentavos: 4500, cantidad: 1 }],
+    total: 4500,
+    estado: "Pendiente",
+    creadoEn: AHORA_COBRO - 60_000,
+    pagadoEn: null,
+    canceladoEn: null,
+    metodo: null,
+    efectivo: null,
+    cobroActivoId: "cobro-1",
+    cobros: [{
+      id: "cobro-1",
+      creadoEn: AHORA_COBRO - 9_000,
+      venceEn: AHORA_COBRO + (5 * 60 + 51) * 1000,
+      estado: "activo",
+      pagos: [],
+      medio: "qr",
+    }],
+  }
+}
+
+function HistorialCobro() {
+  return (
+    <main className="n-historial">
+      <section>
+        <EncabezadoMovil titulo="Historial" subtitulo="Cafetería La Esquina" etiqueta="Catálogo" cerrar alRegresar={() => undefined} />
+        <h2>Hoy · sábado 6 de diciembre</h2>
+      </section>
+      <Detalle pedido={pedidoConCobro()} ahora={AHORA_COBRO} subtitulo="Cafetería La Esquina" alCerrar={() => undefined} alCancelar={() => undefined} />
+    </main>
+  )
+}
+
+function Libre() {
+  const vista = vistaCobroLibre({ texto: "85", concepto: "Abono de Don Pepe", productosGuardados: 4 })
+  return (
+    <PantallaCobroLibre
+      vista={vista}
+      concepto="Abono de Don Pepe"
+      alConcepto={() => undefined}
+      alTecla={() => undefined}
+      alCerrar={() => undefined}
+      alCobrar={() => undefined}
+      alDividir={() => undefined}
+      dividirDeshabilitado={false}
+    />
+  )
+}
+
+function Pendientes() {
+  return (
+    <div className="n-venta">
+      <div className="n-velo n-pendientes-velo">
+        <aside className="n-panel n-pendientes-panel" aria-label="Pendientes">
+          <EncabezadoMovil
+            clase="n-encabezado n-pendientes-movil"
+            titulo="Pendientes"
+            subtitulo="2 pedidos"
+            etiqueta="Catálogo"
+            cerrar
+            alRegresar={() => undefined}
+          />
+          <header className="n-pendientes-tablet">
+            <div>
+              <h2>Pendientes (2)</h2>
+              <p>{TEXTO_PENDIENTES_APOYO}</p>
+            </div>
+            <button type="button" aria-label="Cerrar"><Icono nombre="cerrar" /></button>
+          </header>
+          <p className="n-pendientes-apoyo">{TEXTO_PENDIENTES_APOYO}</p>
+          <TarjetaPendiente
+            hora="11:04"
+            numero="#0044"
+            lineas={["1× Capuchino"]}
+            estado="Cobrando 5:32"
+            puedeCancelar={false}
+            bloqueo="Hay un cobro activo. Espera a que venza (5:32) o cóbralo."
+            alCancelar={() => undefined}
+            alCobrar={() => undefined}
+          />
+          <TarjetaPendiente
+            hora="10:41"
+            numero="#0041"
+            lineas={["2× Café americano", "1× Tamal verde"]}
+            estado="Pendiente"
+            puedeCancelar
+            bloqueo={null}
+            alCancelar={() => undefined}
+            alCobrar={() => undefined}
+          />
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function Ajustes() {
+  return (
+    <PantallaAjustes
+      usuario={{ uid: "vitrina", telefono: "525512345678", correo: "caja@laesquina.mx", correoVerificado: true, proveedores: ["telefono"] }}
+      metodo="telefono"
+      hayCobroActivo={false}
+      avisoCierre={null}
+      confirmarCierre={false}
+      textoCierre=""
+      ocupado={false}
+      alPedirCierre={() => undefined}
+      alCancelarCierre={() => undefined}
+      alConfirmarCierre={() => undefined}
+      alVincular={() => undefined}
+      alCatalogo={() => undefined}
+      alNegocio={() => undefined}
+      alCuenta={() => undefined}
+      alEditarCatalogo={() => undefined}
+      nombreNegocio="Cafetería La Esquina"
+      cuentaCobro="BBVA · CLABE •••• 4321"
+      correoVisible="caja@laesquina.mx"
+    />
+  )
+}
+
+function Editar() {
+  return (
+    <main className="n-editar">
+      <EncabezadoMovil titulo="Tu catálogo" subtitulo="8 productos · 3 categorías" etiqueta="Catálogo" alRegresar={() => undefined} />
+      <div className="n-chips">
+        {["Todas", "Café", "Tamales", "Nueva"].map((nombre, indice) => (
+          <button key={nombre} className={indice === 0 ? "n-chip n-chip-activa" : "n-chip"} type="button">
+            <span>{nombre.slice(0, 2)}</span>
+            {nombre}
+          </button>
+        ))}
+      </div>
+      <div className="n-barra-cat">
+        <strong>Todas · 8 productos</strong>
+      </div>
+      <ul className="n-lista">
+        {[["Café americano", "$35"], ["Tamal verde", "$22"], ["Gordita de chicharrón", "$30"]].map(([nombre, precio]) => (
+          <li key={nombre}>
+            <button type="button">
+              <span className="n-iniciales n-iniciales-chica">{nombre.slice(0, 1)}</span>
+              <span>{nombre}</span>
+              <strong>{precio}</strong>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <footer className="n-pie">
+        <button className="boton-secundario" type="button">Nueva categoría</button>
+        <button className="boton-principal" type="button">Agregar producto</button>
+      </footer>
+    </main>
+  )
+}
+
+function Producto() {
+  return (
+    <main className="n-producto">
+      <EncabezadoMovil titulo="Editar producto" subtitulo="Los tickets viejos conservan el nombre y el precio de entonces." etiqueta="Tu catálogo" alRegresar={() => undefined} />
+      <div className="n-forma">
+        <label>
+          Nombre
+          <input value="Café americano" readOnly />
+        </label>
+        <div className="n-precio">
+          <span>Precio</span>
+          <button type="button">$35.00</button>
+          <Teclado punto alTecla={() => undefined} />
+        </div>
+      </div>
+      <aside className="n-foto">
+        <div>
+          <strong>Foto</strong>
+          <p>Se ve en el catálogo.</p>
+        </div>
+        <button className="boton-secundario" type="button">Tomar foto</button>
+        <button className="boton-secundario" type="button">Elegir de la galería</button>
+      </aside>
+      <footer className="n-pie">
+        <button className="boton-secundario" type="button">Cancelar</button>
+        <button className="boton-principal" type="button">Guardar</button>
+      </footer>
     </main>
   )
 }
