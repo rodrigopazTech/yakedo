@@ -31,6 +31,7 @@ import {
 } from "../cobro/almacen-tablet.ts"
 import { HojaLigarPagos, PantallaSinRed, QrEnTicket } from "../cobro/pantalla-sin-internet.tsx"
 import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
+import { accionAtras, type AccionAtras } from "../interfaz/historial-atras.ts"
 import { PantallaCobroLibre } from "./pantalla-libre.tsx"
 import { TarjetaPendiente } from "./pendiente.tsx"
 import { Teclado } from "./teclado.tsx"
@@ -73,7 +74,9 @@ import {
   encabezadoDia,
   estaAgotado,
   datosCobroLibre,
+  detalleCobroListo,
   detalleCuentaDividida,
+  filtrarPorNombre,
   etiquetaConfirmarEfectivo,
   etiquetaIntento,
   estadoVisible,
@@ -124,7 +127,6 @@ import {
   TEXTO_CATEGORIA_APOYO,
   TEXTO_CONFIRMAR_HISTORIAL,
   TEXTO_CREAR_CATEGORIA,
-  TEXTO_DETALLE_COBRO,
   TEXTO_EJEMPLO_CATEGORIA,
   TEXTO_ENTENDIDO,
   TEXTO_FALLO_CATEGORIA,
@@ -289,6 +291,7 @@ export function Nucleo({
   alAjustes,
   alEstado,
   bankAccountId,
+  registrarAtras,
 }: {
   uid: string
   nombre: string
@@ -302,6 +305,7 @@ export function Nucleo({
   alAjustes: () => void
   alEstado: () => void
   bankAccountId?: string | null
+  registrarAtras?: (alAtras: () => void) => void
 }) {
   const [vista, setVista] = useState<Vista>("venta")
   const [ticketMovil, setTicketMovil] = useState(false)
@@ -317,6 +321,8 @@ export function Nucleo({
   const [pedidos, setPedidos] = useState<PedidoLeido[]>([])
   const [pendientesVivos, setPendientesVivos] = useState<PedidoLeido[] | null>(null)
   const [categoriaVenta, setCategoriaVenta] = useState<string | null>(null)
+  const [consulta, setConsulta] = useState("")
+  const [buscando, setBuscando] = useState(false)
   const [categoriaEdicion, setCategoriaEdicion] = useState("todas")
   const [forma, setForma] = useState<Forma | null>(null)
   const [pedidoCobro, setPedidoCobro] = useState<PedidoLeido | null>(null)
@@ -654,6 +660,7 @@ export function Nucleo({
     }, 1000)
     const cierre = window.setTimeout(() => {
       setCierreLocal(false)
+      setTicketMovil(false)
       setVista("venta")
     }, 5000)
     return () => {
@@ -663,7 +670,7 @@ export function Nucleo({
   }, [vista, pedidoCobro?.id])
 
   useEffect(() => {
-    if (!cobroUi || vista !== "qr") return
+    if (!cobroUi?.cobroId || vista !== "qr") return
     const tick = () => {
       const queda = restanteCobro(cobroUi.venceEn, Date.now(), cobroUi.desfase)
       setRestante(queda)
@@ -675,7 +682,7 @@ export function Nucleo({
   }, [cobroUi, vista])
 
   useEffect(() => {
-    if (!cobroUi || !debeEscuchar(vista, restanteCobro(cobroUi.venceEn, Date.now(), cobroUi.desfase))) return
+    if (!cobroUi?.cobroId || !debeEscuchar(vista, restanteCobro(cobroUi.venceEn, Date.now(), cobroUi.desfase), cobroUi.cobroId)) return
     const referencia = doc(db, "negocios", uid, "pedidos", cobroUi.pedidoId, "cobros", cobroUi.cobroId)
     return onSnapshot(referencia, (snap) => {
       if (snap.get("estado") !== "pagado") return
@@ -686,7 +693,7 @@ export function Nucleo({
   }, [cobroUi, vista, db, uid])
 
   useEffect(() => {
-    if (vista !== "vencido" || !cobroUi || consultado.current === cobroUi.cobroId) return
+    if (vista !== "vencido" || !cobroUi?.cobroId || consultado.current === cobroUi.cobroId) return
     consultado.current = cobroUi.cobroId
     void vencerQr({ pedidoId: cobroUi.pedidoId, cobroId: cobroUi.cobroId })
       .then((resultado) => {
@@ -745,7 +752,10 @@ export function Nucleo({
     productos.some((producto) => producto.categoriaId === null),
   )
   const chipActivo = chips.some((chip) => chip.id === categoriaVenta) ? categoriaVenta : (chips[0]?.id ?? null)
-  const enVenta = productos.filter((producto) => (chipActivo === "sin" || chipActivo === null ? producto.categoriaId === null : producto.categoriaId === chipActivo))
+  const enVenta = filtrarPorNombre(
+    productos.filter((producto) => (chipActivo === "sin" || chipActivo === null ? producto.categoriaId === null : producto.categoriaId === chipActivo)),
+    consulta,
+  )
   const chipsEditor = chipsEdicion(
     categorias,
     productos.some((producto) => producto.categoriaId === null),
@@ -1251,7 +1261,7 @@ export function Nucleo({
       fotosDeCategoria.set(producto.categoriaId, fotos[producto.id])
     }
   }
-  const detalle = listaDia.find((pedido) => pedido.id === detalleId) ?? listaDia[0] ?? null
+  const detalle = detalleId ? listaDia.find((pedido) => pedido.id === detalleId) ?? null : null
   const formaVista = forma
     ? vistaProducto({
         nombre: forma.nombre,
@@ -1262,11 +1272,53 @@ export function Nucleo({
       })
     : null
 
+  function volverAlCatalogo() {
+    setTicketMovil(false)
+    setPanel(false)
+    setDetalleId(null)
+    setCierreLocal(false)
+    setVista("venta")
+  }
+
   function salirDivision() {
     sessionStorage.removeItem(`division-${uid}`)
-    setVista("venta")
+    volverAlCatalogo()
     void recargarPedidos()
   }
+
+  useEffect(() => {
+    registrarAtras?.(() => {
+      if (verTicket) { setVerTicket(false); return }
+      if (ayudaBanco) { setAyudaBanco(false); return }
+      if (hojaBancos) { setHojaBancos(false); return }
+      if (hojaPagos) { setHojaPagos(false); return }
+      if (dialogoCategoria && !dialogoCategoria.guardando) { setDialogoCategoria(null); return }
+      if (dialogoBorrar) { setDialogoBorrar(null); return }
+      if (dialogoQuitar) { setDialogoQuitar(null); return }
+      if (dialogoCancelar) { setDialogoCancelar(null); return }
+      if (retomar) { setRetomar(null); return }
+      if (vista === "qr" && formularioAviso && cobroUi?.cobroId) { setFormularioAviso(false); return }
+      const accion: AccionAtras = accionAtras({
+        app: "venta",
+        vista,
+        ticket: ticketMovil,
+        panel,
+        detalle: detalleId !== null,
+        dialogo: false,
+        divisionLibre,
+        ventaLocal: Boolean(ventaLocal && !ventaLocal.pedidoId),
+      })
+      if (accion === "cerrar-ticket") setTicketMovil(false)
+      else if (accion === "cerrar-panel") setPanel(false)
+      else if (accion === "lista-historial") setDetalleId(null)
+      else if (accion === "catalogo") volverAlCatalogo()
+      else if (accion === "editar") setVista("editar")
+      else if (accion === "cobrar") setVista("cobrar")
+      else if (accion === "sin-red") setVista("sin-red")
+      else if (accion === "libre") setVista("libre")
+      else if (accion === "ticket") regresarAlTicket()
+    })
+  })
 
   async function cobrarEnUnPago() {
     if (!pedidoCobro || unificando || !exigirLinea()) return
@@ -1305,7 +1357,10 @@ export function Nucleo({
           productos={piezas(lineas)}
           lineas={divisionLibre ? undefined : lineas}
           detalle={divisionLibre ? etiquetaLibre(libreConcepto.trim() || null) : undefined}
-          volver={() => setVista(divisionLibre ? "libre" : "venta")}
+          volver={() => {
+            if (divisionLibre) setVista("libre")
+            else volverAlCatalogo()
+          }}
           empezar={divisionLibre ? empezarLibre : cobrar}
           alAjustes={alAjustes}
         />
@@ -1329,11 +1384,24 @@ export function Nucleo({
                   <em>{pendientes.length}</em>
                 </button>
               ) : null}
-              {/* UI PROVISIONAL: falta en Figma la pantalla de Buscar; el botón de la barra no abre otra vista. */}
-              <button className="n-icono" type="button" aria-label="Buscar">
-                <Icono nombre="buscar" />
-              </button>
-              <button className="n-boton-historial" type="button" onClick={() => { setVista("historial"); setDia(fechaEnMexico(Date.now())); void recargarPedidos() }}>
+              {buscando ? (
+                <input
+                  className="n-buscar"
+                  autoFocus
+                  placeholder="Buscar producto"
+                  aria-label="Buscar producto"
+                  value={consulta}
+                  onChange={(evento) => setConsulta(evento.target.value)}
+                  onBlur={() => {
+                    if (consulta.trim() === "") setBuscando(false)
+                  }}
+                />
+              ) : (
+                <button className="n-icono" type="button" aria-label="Buscar" onClick={() => setBuscando(true)}>
+                  <Icono nombre="buscar" />
+                </button>
+              )}
+              <button className="n-boton-historial" type="button" onClick={() => { setDetalleId(null); setVista("historial"); setDia(fechaEnMexico(Date.now())); void recargarPedidos() }}>
                 <Icono nombre="historial" />
                 Historial
               </button>
@@ -1346,7 +1414,7 @@ export function Nucleo({
                 Pendientes
                 <em>{pendientes.length}</em>
               </button>
-              <button className="n-acceso" type="button" onClick={() => { setVista("historial"); setDia(fechaEnMexico(Date.now())); void recargarPedidos() }}>
+              <button className="n-acceso" type="button" onClick={() => { setDetalleId(null); setVista("historial"); setDia(fechaEnMexico(Date.now())); void recargarPedidos() }}>
                 Historial
               </button>
               <button className="n-acceso" type="button" onClick={abrirLibre}>
@@ -1399,6 +1467,7 @@ export function Nucleo({
                     Editar
                   </button>
                 </div>
+                {consulta.trim() && enVenta.length === 0 ? <p className="n-sin-busqueda">Ningún producto se llama así.</p> : null}
                 <div className="n-grid">
                   {enVenta.map((producto) => {
                     const cantidad = lineas.find((linea) => linea.productoId === producto.id)?.cantidad ?? 0
@@ -1772,7 +1841,7 @@ export function Nucleo({
           qr={qrEnPantalla}
           nombre={nombre}
           puedeQuitar={Boolean(ventaLocal && !ventaLocal.pedidoId && !ventaLocal.efectivo)}
-          alRegresar={() => setVista("venta")}
+          alRegresar={() => volverAlCatalogo()}
           alEfectivo={() => {
             if (ventaLocal) setPedidoCobro(pedidoDeLocal(ventaLocal))
             setRecibido(0)
@@ -1785,7 +1854,7 @@ export function Nucleo({
             guardarVentasLocales(uid, siguiente)
             setColaLocal(siguiente)
             setVentaLocal(null)
-            setVista("venta")
+            volverAlCatalogo()
           }}
         />
       ) : null}
@@ -1819,7 +1888,7 @@ export function Nucleo({
           alCambiarNumero={() => { setCambiandoNumero(true); setFormularioAviso(true); setDigitosAviso(""); setErrorAviso(null) }}
           alVolverAviso={() => { setCambiandoNumero(false); setDigitosAviso(""); setErrorAviso(null) }}
           alDigitos={setDigitosAviso}
-          alRegresar={() => { setVerTicket(false); setVista("venta"); void recargarPedidos() }}
+          alRegresar={() => { setVerTicket(false); volverAlCatalogo(); void recargarPedidos() }}
           alVerTicket={() => setVerTicket(true)}
           alBancos={() => { setHojaBancos(true); void cargarBancos() }}
           alAyuda={() => setAyudaBanco(true)}
@@ -1833,7 +1902,7 @@ export function Nucleo({
           alCarrito={() => {
             if (cobroMeta.current.tipo !== "libre") setLineas([])
             setCobroUi(null)
-            setVista("venta")
+            volverAlCatalogo()
           }}
           alOtra={() => void elegirCodi()}
           alEfectivo={irAEfectivo}
@@ -1845,8 +1914,10 @@ export function Nucleo({
           <img className="n-yaquedo-marca" src={marca} alt="" width={128} height={128} />
           <h1>{cierreLocal ? TEXTO_EFECTIVO_ANOTADO : TEXTO_YA_QUEDO}</h1>
           <p className="n-monto-grande">{pesosFijos(pedidoCobro.total)}</p>
-          {cierreLocal ? <p className="n-yaquedo-detalle">{TEXTO_EFECTIVO_ANOTADO_APOYO}</p> : <p className="n-yaquedo-detalle">{TEXTO_DETALLE_COBRO}</p>}
-          <button className="boton-principal" type="button" onClick={() => { setCierreLocal(false); setVista("venta") }}>
+          <p className="n-yaquedo-detalle">
+            {cierreLocal ? TEXTO_EFECTIVO_ANOTADO_APOYO : detalleCobroListo(pedidoCobro)}
+          </p>
+          <button className="boton-principal" type="button" onClick={() => volverAlCatalogo()}>
             <Icono nombre="mas" tamano={26} />
             {TEXTO_NUEVA_VENTA}
           </button>

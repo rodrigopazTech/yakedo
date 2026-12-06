@@ -37,7 +37,25 @@ export const TEXTO_AVISO_PRIMERA = "Mientras la revisamos, cobra en efectivo."
 export const TEXTO_AVISO_TRAMITE = "Mientras, solo puedes cobrar en efectivo"
 export const TEXTO_CONFIRMAR_HISTORIAL = "Al confirmar se cierra la venta y se guarda en el historial."
 export const TEXTO_YA_QUEDO = "¡Ya quedó!"
-export const TEXTO_DETALLE_COBRO = "Detalle del cobro"
+export function detalleCobroListo(pedido: {
+  numero: number
+  numeroProvisional?: string | null
+  tipo: "venta" | "libre"
+  concepto: string | null
+  metodo: "efectivo" | "codi" | null
+}): string {
+  const quien = pedido.tipo === "libre"
+    ? etiquetaLibre(pedido.concepto)
+    : `Ticket ${pedido.numeroProvisional ?? formatoNumero(pedido.numero)}`
+  const como = pedido.metodo === "efectivo" ? "Efectivo" : "CoDi"
+  return `${quien} · ${como}`
+}
+
+export function filtrarPorNombre<T extends { nombre: string }>(productos: T[], consulta: string): T[] {
+  const texto = consulta.trim().toLocaleLowerCase("es-MX")
+  if (!texto) return productos
+  return productos.filter((producto) => producto.nombre.toLocaleLowerCase("es-MX").includes(texto))
+}
 export const TEXTO_NUEVA_VENTA = "Nueva venta"
 export const TEXTO_PENDIENTES_APOYO = "Ventas sin pagar. Se quedan hasta que las cobres o canceles."
 export const TEXTO_CANCELAR_APOYO = "Sale de Pendientes. No se puede deshacer."

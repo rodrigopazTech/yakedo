@@ -349,6 +349,9 @@ describe("reloj", () => {
     expect(debeEscuchar("qr", restanteCobro(venceEn, despues, desfase))).toBe(true)
     expect(debeEscuchar("qr", 0)).toBe(false)
     expect(debeEscuchar("vencido", 10_000)).toBe(false)
+    expect(debeEscuchar("qr", 10_000, "")).toBe(false)
+    expect(debeEscuchar("qr", 10_000, null)).toBe(false)
+    expect(debeEscuchar("qr", 10_000, "cobro-1")).toBe(true)
   })
 })
 
@@ -485,6 +488,8 @@ describe("webhook y resolución", () => {
     const fuente = readFileSync(new URL("../venta/Nucleo.tsx", import.meta.url), "utf8")
     expect(fuente).toContain("onSnapshot")
     expect(fuente).toContain("debeEscuchar")
+    expect(fuente).toContain("!cobroUi?.cobroId")
+    expect(fuente).not.toContain("listaDia[0]")
     expect(fuente).not.toContain("Revisar pago")
     expect(leerQrConsultado({ status: "PAID", datePaid: "2026-11-22T12:47:00.000Z" }).status).toBe("PAID")
     expect(leerPagoQr({ type: "otro" })).toBeNull()

@@ -15,13 +15,16 @@ import {
   ATAJOS_EFECTIVO,
   TEXTO_CODI_AYUDA,
   TEXTO_CONFIRMAR_HISTORIAL,
-  TEXTO_DETALLE_COBRO,
+  TEXTO_AGOTADO,
+  TEXTO_AGOTADO_AYUDA,
   TEXTO_EFECTIVO_AYUDA,
   TEXTO_NUEVA_VENTA,
   TEXTO_PENDIENTES_APOYO,
   TEXTO_SIN_COMISION,
   TEXTO_YA_QUEDO,
+  detalleCobroListo,
   etiquetaConfirmarEfectivo,
+  filtrarPorNombre,
   pesos,
   pesosFijos,
   regresoEn,
@@ -33,7 +36,7 @@ import { GiroQr, Icono } from "../venta/iconos.tsx"
 const PANTALLAS = [
   "catalogo", "ticket", "metodo", "generando", "qr", "ayuda", "vencido", "yaquedo", "efectivo",
   "dividir", "dividir-productos", "partes-generando", "partes-activo", "partes-pagado", "partes-bloqueado",
-  "historial", "historial-detalle", "historial-cobro", "libre", "pendientes", "ajustes", "editar", "producto",
+  "historial", "historial-detalle", "historial-cobro", "libre", "pendientes", "pendientes-muchos", "ajustes", "editar", "producto", "categoria", "aviso", "buscar", "ticket-vacio",
 ] as const
 type Pantalla = (typeof PANTALLAS)[number]
 
@@ -56,8 +59,10 @@ function pantallaPedida(): Pantalla {
 export function Vitrina() {
   const [pantalla, setPantalla] = useState<Pantalla>(pantallaPedida)
   return (
-    <div className={pantalla === "ticket" ? "n-app n-ticket-abierto" : "n-app"} data-pantalla={pantalla}>
-      {pantalla === "catalogo" || pantalla === "ticket" ? <Catalogo ticket={pantalla === "ticket"} /> : null}
+    <div className={pantalla === "ticket" || pantalla === "ticket-vacio" ? "n-app n-ticket-abierto" : "n-app"} data-pantalla={pantalla}>
+      {pantalla === "catalogo" || pantalla === "ticket" || pantalla === "buscar" || pantalla === "ticket-vacio" ? (
+        <Catalogo ticket={pantalla === "ticket" || pantalla === "ticket-vacio"} vacio={pantalla === "ticket-vacio"} consulta={pantalla === "buscar" ? "café" : ""} />
+      ) : null}
       {pantalla === "metodo" || pantalla === "generando" ? <Metodo generando={pantalla === "generando"} /> : null}
       {pantalla === "qr" || pantalla === "ayuda" ? <Qr ayuda={pantalla === "ayuda"} /> : null}
       {pantalla === "vencido" ? (
@@ -72,15 +77,18 @@ export function Vitrina() {
       {pantalla === "historial" || pantalla === "historial-detalle" ? <Historial detalle={pantalla === "historial-detalle"} /> : null}
       {pantalla === "historial-cobro" ? <HistorialCobro /> : null}
       {pantalla === "libre" ? <Libre /> : null}
-      {pantalla === "pendientes" ? <Pendientes /> : null}
+      {pantalla === "pendientes" || pantalla === "pendientes-muchos" ? <Pendientes cantidad={pantalla === "pendientes-muchos" ? 40 : 2} /> : null}
       {pantalla === "ajustes" ? <Ajustes /> : null}
       {pantalla === "editar" ? <Editar /> : null}
       {pantalla === "producto" ? <Producto /> : null}
+      {pantalla === "categoria" ? <Categoria /> : null}
+      {pantalla === "aviso" ? <Aviso /> : null}
     </div>
   )
 }
 
-function Catalogo({ ticket }: { ticket: boolean }) {
+function Catalogo({ ticket, vacio = false, consulta = "" }: { ticket: boolean; vacio?: boolean; consulta?: string }) {
+  const mostrados = filtrarPorNombre(PRODUCTOS.map(([nombre, precio, cantidad]) => ({ nombre, precio, cantidad })), consulta)
   return (
     <div className="n-venta">
       <section className="n-catalogo" data-ticket={ticket ? "abierto" : "cerrado"}>
@@ -95,9 +103,13 @@ function Catalogo({ ticket }: { ticket: boolean }) {
             Pendientes
             <em>2</em>
           </button>
-          <button className="n-icono" type="button" aria-label="Buscar">
-            <Icono nombre="buscar" />
-          </button>
+          {consulta ? (
+            <input className="n-buscar" aria-label="Buscar producto" defaultValue={consulta} readOnly />
+          ) : (
+            <button className="n-icono" type="button" aria-label="Buscar">
+              <Icono nombre="buscar" />
+            </button>
+          )}
           <button className="n-boton-historial" type="button">
             <Icono nombre="historial" />
             Historial
@@ -119,8 +131,9 @@ function Catalogo({ ticket }: { ticket: boolean }) {
             </button>
           ))}
         </div>
+        {consulta && mostrados.length === 0 ? <p className="n-sin-busqueda">Ningún producto se llama así.</p> : null}
         <div className="n-grid">
-          {PRODUCTOS.map(([nombre, precio, cantidad]) => (
+          {(consulta ? mostrados : PRODUCTOS.map(([nombre, precio, cantidad]) => ({ nombre, precio, cantidad }))).map(({ nombre, precio, cantidad }) => (
             <button key={nombre} className={cantidad > 0 ? "n-tarjeta n-tarjeta-en" : "n-tarjeta"} type="button">
               <span className="n-iniciales">{nombre.slice(0, 1)}</span>
               {cantidad > 0 ? <em className="n-badge">{cantidad}</em> : null}
@@ -141,11 +154,11 @@ function Catalogo({ ticket }: { ticket: boolean }) {
         <EncabezadoMovil
           clase=""
           titulo="Ticket actual"
-          subtitulo="4 productos"
+          subtitulo={vacio ? "Sin productos" : "4 productos"}
           alRegresar={() => undefined}
           accion={<button className="n-vaciar" type="button">Vaciar</button>}
         />
-        <ul>
+        {vacio ? <p className="n-ticket-vacio">Aún no hay productos.</p> : <ul>
           {[["Café americano", 3500, 2], ["Tamal verde", 2200, 1], ["Gordita de chicharrón", 3000, 1]].map(([nombre, precio, cantidad]) => (
             <li key={String(nombre)}>
               <span className="n-iniciales n-iniciales-chica">{String(nombre).slice(0, 1)}</span>
@@ -162,15 +175,15 @@ function Catalogo({ ticket }: { ticket: boolean }) {
               </div>
             </li>
           ))}
-        </ul>
+        </ul>}
         <div className="div-acciones">
           <button type="button">Dividir cuenta</button>
           <button type="button">Cobro libre</button>
         </div>
         <footer>
           <span>Total</span>
-          <strong>$122</strong>
-          <button className="boton-principal" type="button">Cobrar $122</button>
+          <strong>{vacio ? "$0" : "$122"}</strong>
+          <button className="boton-principal" type="button" disabled={vacio}>{vacio ? "Cobrar" : "Cobrar $122"}</button>
         </footer>
       </aside>
     </div>
@@ -247,7 +260,7 @@ function YaQuedo() {
       <img className="n-yaquedo-marca" src={marca} alt="" width={128} height={128} />
       <h1>{TEXTO_YA_QUEDO}</h1>
       <p className="n-monto-grande">{pesosFijos(12200)}</p>
-      <p className="n-yaquedo-detalle">{TEXTO_DETALLE_COBRO}</p>
+      <p className="n-yaquedo-detalle">{detalleCobroListo({ numero: 43, tipo: "venta", concepto: null, metodo: "codi" })}</p>
       <button className="boton-principal" type="button">
         <Icono nombre="mas" tamano={26} />
         {TEXTO_NUEVA_VENTA}
@@ -486,21 +499,22 @@ function Libre() {
   )
 }
 
-function Pendientes() {
+function Pendientes({ cantidad }: { cantidad: number }) {
+  const extras = Array.from({ length: Math.max(0, cantidad - 2) }, (_, indice) => indice + 3)
   return (
     <div className="n-venta">
       <div className="n-velo n-pendientes-velo">
         <aside className="n-panel n-pendientes-panel" aria-label="Pendientes">
           <EncabezadoMovil
             clase="n-encabezado n-pendientes-movil"
-            titulo="Pendientes (2)"
+            titulo={`Pendientes (${cantidad})`}
             etiqueta="Catálogo"
             cerrar
             alRegresar={() => undefined}
           />
           <header className="n-pendientes-tablet">
             <div>
-              <h2>Pendientes (2)</h2>
+              <h2>Pendientes ({cantidad})</h2>
               <p>{TEXTO_PENDIENTES_APOYO}</p>
             </div>
             <button type="button" aria-label="Cerrar"><Icono nombre="cerrar" /></button>
@@ -530,6 +544,21 @@ function Pendientes() {
             alCancelar={() => undefined}
             alCobrar={() => undefined}
           />
+          {extras.map((indice) => (
+            <TarjetaPendiente
+              key={indice}
+              hora="10:00"
+              numero={`Ticket #${String(indice).padStart(4, "0")}`}
+              lineas={["1× Café americano", "1× Tamal verde"]}
+              resumen="2 productos · Café americano, Tamal verde"
+              total="$57"
+              estado="Pendiente"
+              puedeCancelar
+              bloqueo={null}
+              alCancelar={() => undefined}
+              alCobrar={() => undefined}
+            />
+          ))}
         </aside>
       </div>
     </div>
@@ -564,9 +593,9 @@ function Ajustes() {
 function Editar() {
   return (
     <main className="n-editar">
-      <EncabezadoMovil titulo="Tu catálogo" subtitulo="8 productos · 3 categorías" etiqueta="Catálogo" alRegresar={() => undefined} />
+      <EncabezadoMovil titulo="Tu catálogo" subtitulo="8 productos · 8 categorías" etiqueta="Catálogo" alRegresar={() => undefined} />
       <div className="n-chips">
-        {["Todas", "Café", "Tamales", "Nueva"].map((nombre, indice) => (
+        {["Todas", "Café", "Bebidas", "Tamales", "Gorditas", "Crepas", "Pan dulce", "Antojitos", "Nueva"].map((nombre, indice) => (
           <button key={nombre} className={indice === 0 ? "n-chip n-chip-activa" : "n-chip"} type="button">
             <span>{nombre.slice(0, 2)}</span>
             {nombre}
@@ -609,6 +638,24 @@ function Producto() {
           <button type="button">$35.00</button>
           <Teclado punto alTecla={() => undefined} />
         </div>
+        <div>
+          <span>Categoría</span>
+          <div className="n-chips">
+            {["Café", "Bebidas", "Tamales", "Gorditas", "Crepas", "Pan dulce", "Antojitos", "Sin categoría"].map((nombre, indice) => (
+              <button key={nombre} className={indice === 0 ? "n-chip n-chip-activa" : "n-chip"} type="button">
+                <span>{nombre.slice(0, 2)}</span>
+                {nombre}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="n-agotado">
+          <span>
+            <strong>{TEXTO_AGOTADO}</strong>
+            <small>{TEXTO_AGOTADO_AYUDA}</small>
+          </span>
+          <input type="checkbox" defaultChecked={false} />
+        </label>
       </div>
       <aside className="n-foto">
         <div>
@@ -620,8 +667,52 @@ function Producto() {
       </aside>
       <footer className="n-pie">
         <button className="boton-secundario" type="button">Cancelar</button>
-        <button className="boton-principal" type="button">Guardar</button>
+        <button className="boton-principal" type="button">Guardar cambios</button>
       </footer>
     </main>
+  )
+}
+
+function Categoria() {
+  return (
+    <div className="n-velo">
+      <div className="n-dialogo" role="dialog" aria-labelledby="titulo-categoria">
+        <h2 id="titulo-categoria">Nueva categoría</h2>
+        <p>Así la vas a ver en el catálogo.</p>
+        <label>
+          Nombre
+          <input defaultValue="Antojitos" />
+        </label>
+        <div className="n-chip">
+          <span>An</span>
+          Foto
+        </div>
+        <button className="boton-secundario" type="button">Tomar foto</button>
+        <button className="boton-secundario" type="button">Elegir de la galería</button>
+        <button className="boton-principal" type="button">Guardar cambios</button>
+      </div>
+    </div>
+  )
+}
+
+function Aviso() {
+  return (
+    <PantallaQr
+      numero={43}
+      piezas={4}
+      totalCentavos={12200}
+      creadoEn={Date.parse("2026-12-05T18:41:00.000Z")}
+      venceEn={Date.parse("2026-12-05T18:47:00.000Z")}
+      restanteMs={220_000}
+      mismo={false}
+      otro={false}
+      destacados={LISTA_INICIAL.destacados}
+      qrString=""
+      aviso={{ digitos: "", enviando: false, cambiando: false, error: null, codigo: null, bloqueado: false, abierto: true }}
+      alRegresar={() => undefined}
+      alVerTicket={() => undefined}
+      alBancos={() => undefined}
+      alAyuda={() => undefined}
+    />
   )
 }

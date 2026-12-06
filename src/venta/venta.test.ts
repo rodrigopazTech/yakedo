@@ -22,8 +22,10 @@ import {
   notaPorDevolver,
   pedidosDelDia,
   datosCobroLibre,
+  detalleCobroListo,
   detalleCuentaDividida,
   etiquetaLibre,
+  filtrarPorNombre,
   pesos,
   pesosFijos,
   puedeCancelar,
@@ -112,6 +114,25 @@ describe("catálogo", () => {
     const categorias = [{ id: "cafe", nombre: "Café" }]
     expect(chipsVenta(categorias, false).map((chip) => chip.nombre)).toEqual(["Café"])
     expect(chipsEdicion(categorias, true).map((chip) => chip.nombre)).toEqual(["Todas", "Café", "Sin categoría", "Nueva"])
+  })
+
+  it("filtra el catálogo por nombre y el cobro listo dice método y ticket", () => {
+    const productos = [{ nombre: "Café americano" }, { nombre: "Tamal verde" }]
+    expect(filtrarPorNombre(productos, "")).toHaveLength(2)
+    expect(filtrarPorNombre(productos, "  café ").map((producto) => producto.nombre)).toEqual(["Café americano"])
+    expect(detalleCobroListo({
+      numero: 43,
+      tipo: "venta",
+      concepto: null,
+      metodo: "codi",
+    })).toBe("Ticket #0043 · CoDi")
+    expect(detalleCobroListo({
+      numero: 12,
+      numeroProvisional: "#0012",
+      tipo: "libre",
+      concepto: "Abono",
+      metodo: "efectivo",
+    })).toBe("Cobro libre · Abono · Efectivo")
   })
 })
 
