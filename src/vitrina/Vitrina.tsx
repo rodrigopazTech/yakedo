@@ -400,17 +400,17 @@ function Historial({ detalle }: { detalle: boolean }) {
                 <span>11:22</span>
                 <span>QR en pantalla</span>
                 <span className="n-intento-tablet">Venció 11:28</span>
-                <span className="n-intento-movil">11:28</span>
+                <span className="n-intento-movil n-intento-detalle">Venció a las 11:28</span>
                 <em className="n-intento-tablet">Pendiente</em>
-                <em className="n-intento-movil">Venció</em>
+                <em className="n-intento-movil" data-visible="vencido">Vencido</em>
               </li>
               <li>
                 <span>11:28</span>
                 <span>QR en pantalla</span>
                 <span className="n-intento-tablet">Pagado 11:31</span>
-                <span className="n-intento-movil">11:31</span>
+                <span className="n-intento-movil n-intento-detalle">Pagado a las 11:31</span>
                 <em className="n-intento-tablet">Pagado</em>
-                <em className="n-intento-movil">Pagado</em>
+                <em className="n-intento-movil" data-visible="pagado">Pagado</em>
               </li>
             </ul>
           </div>

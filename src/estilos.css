@@ -5549,6 +5549,11 @@ button.ajustes-fila {
     color: var(--color-peligro);
   }
 
+  .n-detalle div li > em.n-intento-movil[data-visible="pagado"] {
+    background: var(--color-exito-suave);
+    color: var(--color-exito);
+  }
+
   .n-detalle-meta,
   .n-detalle dl:not(:has(div:not(.n-detalle-meta))) {
     display: none;
@@ -5663,6 +5668,11 @@ button.ajustes-fila {
   .encabezado-movil-con-cierre .encabezado-movil-regresar,
   .encabezado-movil-sin-flecha .encabezado-movil-regresar {
     display: none;
+  }
+
+  .n-detalle .encabezado-movil-con-ambos .encabezado-movil-regresar,
+  .n-detalle .encabezado-movil-con-ambos .encabezado-movil-cerrar {
+    display: inline-flex;
   }
 
   .encabezado-movil-cerrar {
