@@ -163,8 +163,12 @@ export function PantallaQr({
               ) : null}
               {captura && aviso ? (
                 <form className="n-aviso-panel" onSubmit={(evento) => { evento.preventDefault(); alEnviarAviso?.() }}>
-                  <strong>{TEXTO_PANEL_AVISO}</strong>
-                  <p>{TEXTO_MANDA_CELULAR}</p>
+                  {qrString || aviso.cambiando ? (
+                    <>
+                      <strong>{TEXTO_PANEL_AVISO}</strong>
+                      <p>{TEXTO_MANDA_CELULAR}</p>
+                    </>
+                  ) : null}
                   <label className="acceso-campo">
                     {TEXTO_ETIQUETA_CELULAR}
                     <span className="acceso-entrada">
@@ -209,7 +213,7 @@ export function PantallaVencido({
   const vista = vistaVencido(totalCentavos, numero)
   return (
     <main className="n-qr n-vencido">
-      <EncabezadoMovil titulo={vista.titulo} subtitulo={vista.subtitulo} etiqueta={vista.regresar} alRegresar={alCarrito} />
+      <EncabezadoMovil titulo={vista.titulo} subtitulo={vista.subtitulo} etiqueta={vista.regresar} sinFlecha alRegresar={alCarrito} />
       <span className="n-alerta" aria-hidden="true">!</span>
       <h2>{vista.vencido}</h2>
       <p>{vista.apoyo}</p>

@@ -19,7 +19,8 @@ export function textoCuenta(restanteMs: number, venceEn: number): string {
   return `${reloj(Math.max(0, restanteMs))} para pagar · vence ${horaMexico(venceEn)}`
 }
 
-/** La tablet solo se queda oyendo el cobro mientras el reloj sigue. */
-export function debeEscuchar(vista: string, restanteMs: number): boolean {
+/** La tablet solo se queda oyendo el cobro mientras el reloj sigue y hay un cobro creado. */
+export function debeEscuchar(vista: string, restanteMs: number, cobroId: string | null = "presente"): boolean {
+  if (!cobroId) return false
   return vista === "qr" && restanteMs > 0
 }

@@ -19,6 +19,7 @@ import {
 import { cuentaVisible, revisarClabe, soloNumeros } from "./dominio/clabe.ts"
 import { motivoCobroApagado, puedeCambiarClabe, tramiteAbierto, codiDisponible, type CuentaDocumento, type NegocioGuardado } from "./dominio/cuenta.ts"
 import { vistaCorreoAjustes } from "./dominio/correo-pendiente.ts"
+import { useTrampaAtras } from "../interfaz/historial-atras.ts"
 import { Nucleo } from "../venta/Nucleo.tsx"
 import { SeccionSinInternet } from "../cobro/pantalla-sin-internet.tsx"
 import {
@@ -199,6 +200,22 @@ export function Aplicacion({
     refrescar.current?.()
   }, [vista, usuario.correo, usuario.telefono, usuario.correoVerificado])
 
+  const alAtrasVenta = useRef<() => void>(() => {})
+  const vistaRef = useRef(vista)
+  vistaRef.current = vista
+  useTrampaAtras(vista !== "cargando" && vista !== "alta", () => {
+    const actual = vistaRef.current
+    if (actual === "nombre" || actual === "cambiar") {
+      setVista("ajustes")
+      return
+    }
+    if (actual === "ajustes" || actual === "estado") {
+      setVista("venta")
+      return
+    }
+    alAtrasVenta.current()
+  })
+
   const dialogoSalida = confirmarCierre ? (
     <DialogoCierreSesion
       texto={textoCierre}
@@ -369,6 +386,7 @@ export function Aplicacion({
             alEdicionAbierta={() => setPedirEdicion(false)}
             alAjustes={() => setVista("ajustes")}
             alEstado={() => setVista("estado")}
+            registrarAtras={(alAtras) => { alAtrasVenta.current = alAtras }}
             bankAccountId={codiDisponible(cuenta) ? cuenta?.actual?.bankAccountId ?? null : null}
           />
         </div>
