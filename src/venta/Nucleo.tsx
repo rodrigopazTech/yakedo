@@ -1,6 +1,6 @@
 import { DividirMonto, PagoDividido, TicketConsolidado } from "../cobro/cuenta-dividida.tsx"
 import dividir from "../cobro/activos/dividir.svg"
-import type { PlanUnificado, QrListo } from "../cobro/operaciones.ts"
+import { mensajeDeServidor, type PlanUnificado, type QrListo } from "../cobro/operaciones.ts"
 import { pantallaAlCobrar, type PiezaAsignada } from "../cobro/division.ts"
 import { lineasDeCajita, textoDesglose } from "../cobro/division-producto.ts"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
@@ -31,6 +31,7 @@ import {
 } from "../cobro/almacen-tablet.ts"
 import { HojaLigarPagos, PantallaSinRed, QrEnTicket } from "../cobro/pantalla-sin-internet.tsx"
 import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
+import { AVISO_ERROR_MS, AvisoError } from "./aviso-error.tsx"
 import { accionAtras, type AccionAtras } from "../interfaz/historial-atras.ts"
 import { PantallaCobroLibre } from "./pantalla-libre.tsx"
 import { TarjetaPendiente } from "./pendiente.tsx"
@@ -348,6 +349,14 @@ export function Nucleo({
   const [dialogoCancelar, setDialogoCancelar] = useState<PedidoLeido | null>(null)
   const [retomar, setRetomar] = useState<PedidoLeido | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    setError(null)
+  }, [vista])
+  useEffect(() => {
+    if (!error) return
+    const id = window.setTimeout(() => setError(null), AVISO_ERROR_MS)
+    return () => window.clearTimeout(id)
+  }, [error])
   const [cobroUi, setCobroUi] = useState<CobroPantalla | null>(null)
   const [restante, setRestante] = useState(0)
   const [hojaBancos, setHojaBancos] = useState(false)
@@ -1327,15 +1336,31 @@ export function Nucleo({
     try {
       const resultado = await unificarPlan({ pedidoId: pedidoCobro.id })
       const plan = resultado.data as PlanUnificado
+      const cobros = pedidoCobro.cobros.map((cobro) =>
+        cobro.estado === "pagado" || cobro.estado === "vencido" || cobro.estado === "abandonado"
+          ? cobro
+          : { ...cobro, estado: "vencido" as const },
+      )
+      try { sessionStorage.removeItem(`division-${uid}`) } catch { /* Safari privado no debe verse como fallo del cobro. */ }
       if (!plan.montos) {
-        sessionStorage.removeItem(`division-${uid}`)
-        setPedidoCobro({ ...pedidoCobro, montos: undefined, reparto: undefined })
+        setPedidoCobro({ ...pedidoCobro, montos: undefined, reparto: undefined, confirmaciones: undefined, cobroActivoId: null, cobros })
         setVista("cobrar")
         return
       }
-      setPedidoCobro({ ...pedidoCobro, montos: plan.montos, reparto: undefined })
-    } catch {
-      setError("No se pudo reunir el saldo. Espera a que venza el QR o inténtalo otra vez.")
+      const previas = pedidoCobro.confirmaciones ?? []
+      const confirmaciones = plan.montos.slice(0, plan.parte).map((monto, indice) => {
+        const previa = previas[indice]
+        return {
+          monto,
+          datePaid: previa?.datePaid ?? Date.now(),
+          transactionId: previa?.transactionId ?? null,
+          parte: indice,
+          medio: previa?.medio ?? "codi" as const,
+        }
+      })
+      setPedidoCobro({ ...pedidoCobro, montos: plan.montos, reparto: undefined, confirmaciones, cobroActivoId: null, cobros })
+    } catch (fallo) {
+      setError(mensajeDeServidor(fallo, "No se pudo reunir el saldo. Inténtalo otra vez."))
     } finally {
       setUnificando(false)
     }
@@ -2144,7 +2169,7 @@ export function Nucleo({
           alLigar={(pagoId, pedidoId) => void ligarSeleccionado(pagoId, pedidoId)}
         />
       ) : null}
-      {error ? <p className="n-error-flotante">{error}</p> : null}
+      {error ? <AvisoError texto={error} alCerrar={() => setError(null)} /> : null}
     </div>
   )
 

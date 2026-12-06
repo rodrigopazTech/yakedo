@@ -7,7 +7,7 @@ import { crearClientePey, PEY_BASE } from "../negocio/dominio/pey.ts"
 import { LISTA_INICIAL, fechaLista, lineaBancos, listaDe, textoNoSirven } from "./bancos.ts"
 import { pantallaAlCobrar, parteSiguiente } from "./division.ts"
 import { conceptoQr, conceptoQrDividido } from "./concepto.ts"
-import { crearCobroQr, unificarCobro, vencerReloj } from "./operaciones.ts"
+import { crearCobroQr, mensajeDeServidor, unificarCobro, vencerReloj } from "./operaciones.ts"
 import { cuerpoCrearQr, leerPagoQr, leerQrCreado, leerQrConsultado, type PagoQr } from "./pey-qr.ts"
 import { debeEscuchar, desfaseReloj, restanteCobro, VIGENCIA_MS } from "./reloj.ts"
 import {
@@ -280,6 +280,129 @@ describe("crear el QR", () => {
     expect(pedido?.reparto).toBeUndefined()
     expect(pedido?.cobroActivoId).toBeNull()
     expect(repo.doc(`negocios/ana/pedidos/p1/cobros/${vivo.cobroId}`)?.estado).toBe("vencido")
+  })
+
+  it("reúne tres QR de un reparto por producto y no cobra el total si uno se paga a medias", async () => {
+    const repo = new MemoriaNegocio()
+    repo.sembrarPedido("ana", "p64", {
+      numero: 64,
+      estado: "Pendiente",
+      total: 5310,
+      montos: [1255, 1255, 2800],
+      reparto: [[{ linea: 0, cantidad: 1 }], [{ linea: 1, cantidad: 1 }], [{ linea: 2, cantidad: 1 }]],
+      cobroActivoId: null,
+    })
+    await cuentaActiva(repo)
+    const pey = peyQr()
+    const qrs = []
+    for (const parte of [0, 1, 2]) {
+      pey.llamadas.length = 0
+      qrs.push(await crearCobroQr("ana", "p64", repo, pey.cliente, () => AHORA, parte))
+    }
+    expect(repo.doc("negocios/ana/pedidos/p64")?.cobroActivoId).toBe(qrs[2]?.cobroId)
+    const plan = await unificarCobro("ana", "p64", repo, () => AHORA)
+    expect(plan).toEqual({ restante: 5310, montos: null, parte: 0 })
+    const pedido = repo.doc("negocios/ana/pedidos/p64")
+    expect(pedido?.montos).toBeUndefined()
+    expect(pedido?.reparto).toBeUndefined()
+    expect(pedido?.cobroActivoId).toBeNull()
+    for (const qr of qrs) {
+      expect(repo.doc(`negocios/ana/pedidos/p64/cobros/${qr.cobroId}`)?.estado).toBe("vencido")
+    }
+    expect(await unificarCobro("ana", "p64", repo, () => AHORA)).toEqual(plan)
+    const peyTotal = peyQr({ cuerpo: { id: "qr_total", qrString: "qr-total" } })
+    await crearCobroQr("ana", "p64", repo, peyTotal.cliente, () => AHORA)
+    expect((peyTotal.llamadas[0]?.body as { amount: number }).amount).toBe(53.1)
+
+    const partido = new MemoriaNegocio()
+    partido.sembrarPedido("ana", "p64", {
+      numero: 64,
+      estado: "Pendiente",
+      total: 5310,
+      montos: [1255, 1255, 2800],
+      reparto: [[{ linea: 0, cantidad: 1 }], [{ linea: 1, cantidad: 1 }], [{ linea: 2, cantidad: 1 }]],
+      cobroActivoId: null,
+    })
+    await cuentaActiva(partido)
+    let consecutivo = 0
+    const fetchPago: typeof fetch = async (entrada, init) => {
+      const url = String(entrada)
+      if ((init?.method ?? "GET") === "POST") {
+        consecutivo += 1
+        const id = `qr_${consecutivo}`
+        return new Response(JSON.stringify({ id, qrString: `cadena-${id}` }), { status: 201 })
+      }
+      if (url.includes("qr_3")) {
+        return new Response(JSON.stringify({
+          status: "PAID",
+          amount: 28,
+          transactionId: "tx_medio",
+          datePaid: new Date(AHORA).toISOString(),
+        }))
+      }
+      return new Response(JSON.stringify({ status: "PENDING" }))
+    }
+    const cliente = crearClientePey({ apiKey: "llave-falsa", fetch: fetchPago, baseUrl: PEY_BASE })
+    const generados = []
+    for (const parte of [0, 1, 2]) generados.push(await crearCobroQr("ana", "p64", partido, cliente, () => AHORA, parte))
+    const conPago = await unificarCobro("ana", "p64", partido, () => AHORA, cliente)
+    expect(conPago).toEqual({ restante: 2510, montos: [2800, 2510], parte: 1 })
+    expect(partido.doc(`negocios/ana/pedidos/p64/cobros/${generados[2]?.cobroId}`)?.estado).toBe("pagado")
+    expect(partido.doc(`negocios/ana/pedidos/p64/cobros/${generados[0]?.cobroId}`)?.estado).toBe("vencido")
+    expect(partido.doc(`negocios/ana/pedidos/p64/cobros/${generados[1]?.cobroId}`)?.estado).toBe("vencido")
+    const confirmaciones = partido.doc("negocios/ana/pedidos/p64")?.confirmaciones as { monto: number; parte: number }[]
+    expect(confirmaciones).toMatchObject([{ monto: 2800, parte: 0 }])
+    await expect(crearCobroQr("ana", "p64", partido, cliente, () => AHORA, 0)).rejects.toThrow(/partes/)
+    const resto = await crearCobroQr("ana", "p64", partido, cliente, () => AHORA, 1)
+    expect(resto.total).toBe(2510)
+  })
+
+  it("si el pago entra al reunir, conserva lo pagado y no arma un cobro del total", async () => {
+    const repo = new MemoriaNegocio()
+    repo.sembrarPedido("ana", "p64", {
+      numero: 64,
+      estado: "Pendiente",
+      total: 5310,
+      montos: [1255, 1255, 2800],
+      cobroActivoId: null,
+    })
+    await cuentaActiva(repo)
+    const pey = peyQr()
+    const qrs = []
+    for (const parte of [0, 1, 2]) qrs.push(await crearCobroQr("ana", "p64", repo, pey.cliente, () => AHORA, parte))
+    const tercero = qrs[2]
+    if (!tercero) throw new Error("faltó el tercer QR")
+    const original = repo.fijarPlan.bind(repo)
+    let aplicado = false
+    repo.fijarPlan = async (uid, pedidoId, ahora) => {
+      if (!aplicado) {
+        aplicado = true
+        expect(await repo.resolverPagoQr("wh_medio", pago({
+          codiQrId: tercero.codiQrId,
+          amountCentavos: 2800,
+          transactionId: "tx_medio",
+          metadata: { negocioId: "ana", pedidoId: "p64", cobroId: tercero.cobroId },
+        }), AHORA)).toBe("normal")
+      }
+      return original(uid, pedidoId, ahora)
+    }
+    const plan = await unificarCobro("ana", "p64", repo, () => AHORA)
+    expect(plan).toEqual({ restante: 2510, montos: [2800, 2510], parte: 1 })
+    expect(repo.doc("negocios/ana/pedidos/p64")?.montos).toEqual([2800, 2510])
+    expect(repo.doc(`negocios/ana/pedidos/p64/cobros/${tercero.cobroId}`)?.estado).toBe("pagado")
+    expect(mensajeDeServidor(new Error("Esta cuenta ya está cubierta."), "respaldo")).toBe("Esta cuenta ya está cubierta.")
+    expect(mensajeDeServidor(new Error("functions/failed-precondition: Este pedido ya no está pendiente."), "respaldo")).toBe("Este pedido ya no está pendiente.")
+    expect(mensajeDeServidor(new Error("internal"), "respaldo")).toBe("respaldo")
+  })
+
+  it("el aviso rojo se cierra y muestra el mensaje del servidor", () => {
+    const nucleo = readFileSync(new URL("../venta/Nucleo.tsx", import.meta.url), "utf8")
+    const estilos = readFileSync(new URL("../estilos.css", import.meta.url), "utf8")
+    expect(nucleo).toContain("mensajeDeServidor")
+    expect(nucleo).toContain("AvisoError")
+    expect(nucleo).toContain("AVISO_ERROR_MS")
+    expect(nucleo).not.toContain("Espera a que venza el QR o inténtalo otra vez.")
+    expect(estilos).toContain(".n-error-flotante button")
   })
 
   it("al reunir el saldo olvida el reparto por producto", async () => {

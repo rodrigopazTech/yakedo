@@ -4,7 +4,7 @@ import { ErrorPey, type ClientePey } from "../negocio/dominio/pey.ts"
 import type { RepositorioNegocio } from "../negocio/dominio/repositorio.ts"
 import { codigoAviso, conceptDeAviso } from "./aviso.ts"
 import { conceptoQr, conceptoQrDividido } from "./concepto.ts"
-import { indicesPagados, repartoValido } from "./division.ts"
+import { indicesPagados, repartoValido, type PlanRestante } from "./division.ts"
 import { cobroSigueVigente, type CobroGuardado, type PedidoParaCobro } from "./modelo.ts"
 import { VIGENCIA_MS } from "./reloj.ts"
 import type { PagoQr, QrConsultado } from "./pey-qr.ts"
@@ -241,10 +241,31 @@ export async function crearCobroPn(
   }
 }
 
-export interface PlanUnificado {
-  restante: number
-  montos: number[] | null
-  parte: number
+export type PlanUnificado = PlanRestante
+
+/** Texto que mandó la función. El aviso genérico ocultaba la causa. */
+export function mensajeDeServidor(error: unknown, respaldo: string): string {
+  const crudo = error instanceof Error ? error.message.trim() : ""
+  const texto = crudo.replace(/^functions\/[a-z-]+:\s*/i, "").trim()
+  if (!texto || texto.toLowerCase() === "internal") return respaldo
+  return texto
+}
+
+async function soltarVigentes(
+  uid: string,
+  pedido: PedidoParaCobro,
+  repo: RepositorioNegocio,
+  pey: ClientePey,
+  ahora: number,
+): Promise<void> {
+  for (const resumen of pedido.cobros) {
+    if (!cobroSigueVigente(resumen.estado, resumen.venceEn, ahora)) continue
+    const cobro = await repo.leerCobroQr(uid, pedido.id, resumen.id)
+    if (!cobro || !cobroSigueVigente(cobro.estado, cobro.venceEn, ahora)) continue
+    if (cobro.medio === "aviso") await consultarAviso(uid, cobro, repo, pey, ahora)
+    else if (cobro.codiQrId) await consultarCobro(uid, cobro, repo, pey, ahora)
+    else await repo.marcarCobroVencido(uid, pedido.id, cobro.id)
+  }
 }
 
 export async function unificarCobro(
@@ -252,35 +273,31 @@ export async function unificarCobro(
   pedidoId: string,
   repo: RepositorioNegocio,
   reloj: () => number,
+  pey?: ClientePey,
 ): Promise<PlanUnificado> {
-  const pedido = await repo.leerPedidoCobro(uid, pedidoId)
+  let pedido = await repo.leerPedidoCobro(uid, pedidoId)
   if (!pedido) throw new ErrorDeNegocio("sin-pedido", "No encontramos el pedido.")
   if (pedido.estado !== "Pendiente") throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
-  if (!repartoValido(pedido.montos, pedido.total)) {
+  if (pedido.montos !== undefined && !repartoValido(pedido.montos, pedido.total)) {
     throw new ErrorDeNegocio("datos", "Este pedido no está dividido.")
   }
-  const confirmaciones = pedido.confirmaciones ?? []
-  const pagado = confirmaciones.reduce((suma, parte) => suma + parte.monto, 0)
-  const restante = pedido.total - pagado
-  if (!Number.isSafeInteger(restante) || restante <= 0) {
-    throw new ErrorDeNegocio("cerrado", "Esta cuenta ya está cubierta.")
-  }
-  const parte = confirmaciones.length
-  const montos = parte === 0 ? null : [...confirmaciones.map((pago) => pago.monto), restante]
-  if (montos && !repartoValido(montos, pedido.total)) {
-    throw new ErrorDeNegocio("datos", "No se pudo reunir el saldo.")
-  }
+  if (pey) await soltarVigentes(uid, pedido, repo, pey, reloj())
+  pedido = await repo.leerPedidoCobro(uid, pedidoId)
+  if (!pedido) throw new ErrorDeNegocio("sin-pedido", "No encontramos el pedido.")
+  if (pedido.estado === "Pagado") throw new ErrorDeNegocio("cerrado", "Esta cuenta ya está cubierta.")
+  if (pedido.estado !== "Pendiente") throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
   try {
-    await repo.fijarPlan(uid, pedidoId, montos, parte, reloj())
+    return await repo.fijarPlan(uid, pedidoId, reloj())
   } catch (error) {
     if (error instanceof ErrorDeNegocio) throw error
     const mensaje = error instanceof Error ? error.message : ""
+    if (mensaje.includes("cubiert")) throw new ErrorDeNegocio("cerrado", "Esta cuenta ya está cubierta.")
     if (mensaje.includes("cerrado") || mensaje.includes("cambió")) {
       throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
     }
-    throw new ErrorDeNegocio("cobro-activo", "Hay un cobro activo. Espera a que venza o cóbralo.")
+    if (mensaje.includes("reunir")) throw new ErrorDeNegocio("datos", "No se pudo reunir el saldo.")
+    throw new ErrorDeNegocio("datos", "No se pudo reunir el saldo. Inténtalo otra vez.")
   }
-  return { restante, montos, parte }
 }
 
 function pagoDeConsulta(consulta: QrConsultado, cobro: CobroGuardado, uid: string): PagoQr {

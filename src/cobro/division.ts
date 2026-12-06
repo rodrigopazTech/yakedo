@@ -76,3 +76,34 @@ export function repartoValido(montos: unknown, total: number): montos is number[
     montos.reduce((suma, monto) => suma + monto, 0) === total
   )
 }
+
+/** Lo que falta por cobrar después de reunir. `montos` null es un solo cobro del saldo. */
+export interface PlanRestante {
+  restante: number
+  montos: number[] | null
+  parte: number
+}
+
+export type CalculoPlan =
+  | ({ ok: true } & PlanRestante)
+  | { ok: false; motivo: "cubierta" | "invalido" }
+
+/** Arma el plan con las confirmaciones de ahora, no con las que se leyeron antes. */
+export function calcularPlanRestante(pedido: { total?: unknown; confirmaciones?: unknown }): CalculoPlan {
+  const total = typeof pedido.total === "number" ? pedido.total : Number.NaN
+  const lista = Array.isArray(pedido.confirmaciones) ? pedido.confirmaciones : []
+  const pagados: number[] = []
+  for (const item of lista) {
+    const monto = item && typeof item === "object" && "monto" in item ? (item as { monto: unknown }).monto : undefined
+    if (typeof monto !== "number" || !Number.isSafeInteger(monto) || monto <= 0) return { ok: false, motivo: "invalido" }
+    pagados.push(monto)
+  }
+  const pagado = pagados.reduce((suma, monto) => suma + monto, 0)
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(pagado)) return { ok: false, motivo: "invalido" }
+  const restante = total - pagado
+  if (!Number.isSafeInteger(restante) || restante <= 0) return { ok: false, motivo: "cubierta" }
+  const parte = pagados.length
+  const montos = parte === 0 ? null : [...pagados, restante]
+  if (montos && !repartoValido(montos, total)) return { ok: false, motivo: "invalido" }
+  return { ok: true, restante, montos, parte }
+}

@@ -136,12 +136,13 @@ export const crearCobroPn = onCall({ secrets: [peyApiKey] }, async (request) => 
   }
 })
 
-export const unificarCobro = onCall(async (request) => {
+/** Reúne el saldo. Consulta el QR o el aviso con el mismo GET del reloj; no cancela en Pey. */
+export const unificarCobro = onCall({ secrets: [peyApiKey] }, async (request) => {
   try {
     const datos = request.data && typeof request.data === "object" ? (request.data as Record<string, unknown>) : {}
     const pedidoId = texto(datos.pedidoId)
     if (!pedidoId) throw new ErrorDeNegocio("datos", "Falta el pedido.")
-    return await unificar(uidDe(request), pedidoId, almacenFirestore(), () => Date.now())
+    return await unificar(uidDe(request), pedidoId, almacenFirestore(), () => Date.now(), cliente())
   } catch (error) {
     throw traducir(error)
   }

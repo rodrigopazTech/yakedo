@@ -1,5 +1,5 @@
 import { aplicarPago, type Registro, type TxCobro } from "../../cobro/resolucion.ts"
-import { indicesPagados, repartoValido, type PartePagada } from "../../cobro/division.ts"
+import { calcularPlanRestante, indicesPagados, repartoValido, type PartePagada, type PlanRestante } from "../../cobro/division.ts"
 import { cobroSigueVigente, type AvisoNuevo, type CobroGuardado, type CobroNuevo, type PedidoParaCobro } from "../../cobro/modelo.ts"
 import type { PagoQr } from "../../cobro/pey-qr.ts"
 import { codiDisponible, siguienteCuenta, type CuentaDocumento, type EstadoCuentaPey, type NegocioGuardado, type Privado } from "./cuenta.ts"
@@ -277,29 +277,33 @@ export class MemoriaNegocio implements RepositorioNegocio {
     this.docs.set(ruta, { ...pedido, cobroActivoId: cobroId })
   }
 
-  async fijarPlan(uid: string, pedidoId: string, montos: number[] | null, parteEsperada: number, ahora: number): Promise<void> {
-    await this.enTransaccion(async (tx) => {
+  async fijarPlan(uid: string, pedidoId: string, ahora: number): Promise<PlanRestante> {
+    return this.enTransaccion(async (tx) => {
       const ruta = `negocios/${uid}/pedidos/${pedidoId}`
       const pedido = await tx.leer(ruta)
       if (!pedido || pedido.estado !== "Pendiente") throw new Error("Pedido cerrado")
-      const confirmaciones = Array.isArray(pedido.confirmaciones) ? pedido.confirmaciones : []
-      if (confirmaciones.length !== parteEsperada) throw new Error("La cuenta cambió")
+      const calculo = calcularPlanRestante(pedido)
+      if (!calculo.ok) throw new Error(calculo.motivo === "cubierta" ? "Pedido cubierto" : "No se pudo reunir el saldo.")
       const prefijo = `${ruta}/cobros/`
-      let vencioAlguno = false
       for (const [clave, cobro] of this.docs) {
         if (!clave.startsWith(prefijo) || clave.slice(prefijo.length).includes("/")) continue
         const vence = typeof cobro.venceEn === "number" ? cobro.venceEn : Number.POSITIVE_INFINITY
         const estado = typeof cobro.estado === "string" ? cobro.estado : "activo"
-        if (cobroSigueVigente(estado, vence, ahora)) {
-          tx.fusionar(clave, { estado: "vencido" })
-          vencioAlguno = true
-        }
+        if (cobroSigueVigente(estado, vence, ahora)) tx.fusionar(clave, { estado: "vencido" })
       }
-      const copia: Registro = { ...pedido, ...(montos ? { montos } : {}) }
-      if (!montos) delete copia.montos
+      const confirmaciones = Array.isArray(pedido.confirmaciones)
+        ? (pedido.confirmaciones as Registro[]).map((pago, indice) => ({ ...pago, parte: indice }))
+        : []
+      const copia: Registro = {
+        ...pedido,
+        cobroActivoId: null,
+        ...(calculo.montos ? { montos: calculo.montos } : {}),
+        ...(confirmaciones.length > 0 ? { confirmaciones } : {}),
+      }
+      if (!calculo.montos) delete copia.montos
       delete copia.reparto
-      if (vencioAlguno) copia.cobroActivoId = null
       tx.escribir(ruta, copia)
+      return { restante: calculo.restante, montos: calculo.montos, parte: calculo.parte }
     })
   }
 
