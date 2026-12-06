@@ -517,7 +517,7 @@ function Pendientes({ cantidad }: { cantidad: number }) {
               <h2>Pendientes ({cantidad})</h2>
               <p>{TEXTO_PENDIENTES_APOYO}</p>
             </div>
-            <button type="button" aria-label="Cerrar"><Icono nombre="cerrar" /></button>
+            <button className="encabezado-movil-cerrar" type="button" aria-label="Cerrar"><Icono nombre="cerrar" tamano={22} /></button>
           </header>
           <p className="n-pendientes-apoyo">{TEXTO_PENDIENTES_APOYO}</p>
           <TarjetaPendiente

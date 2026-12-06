@@ -2473,12 +2473,106 @@ button.ajustes-fila {
   height: 48px;
 }
 
+.n-pendientes-panel {
+  padding: 0 0 24px;
+  background: var(--color-fondo);
+}
+
 .n-pendientes-panel .n-pendientes-tablet,
 .n-pendientes-panel .n-pendientes-movil {
   position: sticky;
   top: 0;
-  z-index: 4;
-  background: var(--color-superficie);
+  z-index: 5;
+  background: var(--color-fondo);
+}
+
+.n-pendientes-panel .n-pendientes-tablet {
+  padding: 24px 16px 16px;
+}
+
+.n-pendientes-tablet .encabezado-movil-cerrar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1.5px solid var(--color-borde-fuerte);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--color-tinta);
+  cursor: pointer;
+}
+
+.n-pendientes-panel article {
+  margin: 0 16px 12px;
+  padding: 16px;
+  border: 1px solid var(--color-borde);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.n-pendientes-panel .n-pendiente-fila {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.n-panel.n-pendientes-panel .n-pendiente-textos {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.n-pendientes-panel .n-pendiente-lineas {
+  display: none;
+}
+
+.n-pendientes-panel .n-pendiente-resumen,
+.n-pendientes-panel .n-pendiente-total {
+  display: block;
+}
+
+.n-pendientes-panel .n-pendiente-resumen {
+  color: var(--color-tinta-suave);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.n-pendientes-panel .n-pendiente-total {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.n-pendientes-panel .n-pendiente-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--color-pendiente-suave);
+  color: var(--color-pendiente);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.n-pendientes-panel .n-pendiente-cobrando {
+  padding-left: 8px;
+  background: var(--color-marca);
+  color: #fff;
 }
 
 .n-panel header,

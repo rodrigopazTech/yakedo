@@ -163,8 +163,12 @@ export function PantallaQr({
               ) : null}
               {captura && aviso ? (
                 <form className="n-aviso-panel" onSubmit={(evento) => { evento.preventDefault(); alEnviarAviso?.() }}>
-                  <strong>{TEXTO_PANEL_AVISO}</strong>
-                  <p>{TEXTO_MANDA_CELULAR}</p>
+                  {qrString || aviso.cambiando ? (
+                    <>
+                      <strong>{TEXTO_PANEL_AVISO}</strong>
+                      <p>{TEXTO_MANDA_CELULAR}</p>
+                    </>
+                  ) : null}
                   <label className="acceso-campo">
                     {TEXTO_ETIQUETA_CELULAR}
                     <span className="acceso-entrada">

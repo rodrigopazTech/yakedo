@@ -1529,7 +1529,7 @@ export function Nucleo({
                     <h2>Pendientes ({pendientes.length})</h2>
                     <p>{TEXTO_PENDIENTES_APOYO}</p>
                   </div>
-                  <button type="button" aria-label="Cerrar" onClick={() => setPanel(false)}><Icono nombre="cerrar" /></button>
+                  <button className="encabezado-movil-cerrar" type="button" aria-label="Cerrar" onClick={() => setPanel(false)}><Icono nombre="cerrar" tamano={22} /></button>
                 </header>
                 <p className="n-pendientes-apoyo">{TEXTO_PENDIENTES_APOYO}</p>
                 {pendientes.length === 0 ? <p className="n-pendientes-vacio">Todavía no hay pedidos pendientes.</p> : null}
