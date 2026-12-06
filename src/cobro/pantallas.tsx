@@ -23,9 +23,9 @@ import {
   vistaQr,
   vistaVencido,
 } from "./vistas.ts"
-import { GiroQr } from "../venta/iconos.tsx"
+import { GiroQr, Icono } from "../venta/iconos.tsx"
 import { etiquetaLibre, formatoNumero, pesos, type PedidoLeido } from "../venta/dominio.ts"
-import iconoRegresar from "../acceso/activos/icono-regresar.svg"
+import iconoChevron from "../acceso/activos/icono-chevron.svg"
 import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
 
 export function PantallaQr({
@@ -146,7 +146,7 @@ export function PantallaQr({
               {!hayCodigo && qrString ? (
                 <>
                   <p className="n-qr-linea">{vista.linea}</p>
-                  <button className="n-qr-enlace" type="button" onClick={alBancos}>{vista.bancos}</button>
+                  <button className="n-qr-enlace n-bancos-enlace" type="button" onClick={alBancos}>{vista.bancos}</button>
                   {!captura && aviso ? (
                     <button className="n-aviso-enlace" type="button" onClick={alAbrirAviso}>{TEXTO_MANDAR_AVISO}</button>
                   ) : null}
@@ -154,7 +154,11 @@ export function PantallaQr({
                   {vista.mismo ? <p className="n-qr-nota">{vista.mismo}</p> : null}
                   {vista.otro ? <p className="n-qr-nota">{vista.otro}</p> : null}
                   <p className="n-qr-advierte">{vista.advertencia}</p>
-                  <button className="n-qr-enlace" type="button" onClick={alAyuda}>{vista.ayuda}</button>
+                  <button className="n-qr-enlace n-ayuda-fila" type="button" onClick={alAyuda}>
+                    <Icono nombre="ayuda" />
+                    <span>{vista.ayuda}</span>
+                    <img className="n-ayuda-chevron" src={iconoChevron} alt="" width={20} height={20} />
+                  </button>
                 </>
               ) : null}
               {captura && aviso ? (
@@ -205,16 +209,7 @@ export function PantallaVencido({
   const vista = vistaVencido(totalCentavos, numero)
   return (
     <main className="n-qr n-vencido">
-      <header className="n-encabezado">
-        <button className="boton-regresar" type="button" onClick={alCarrito}>
-          <img src={iconoRegresar} alt="" width={22} height={22} />
-          {vista.regresar}
-        </button>
-        <div>
-          <h1>{vista.titulo}</h1>
-          <p>{vista.subtitulo}</p>
-        </div>
-      </header>
+      <EncabezadoMovil titulo={vista.titulo} subtitulo={vista.subtitulo} etiqueta={vista.regresar} alRegresar={alCarrito} />
       <span className="n-alerta" aria-hidden="true">!</span>
       <h2>{vista.vencido}</h2>
       <p>{vista.apoyo}</p>

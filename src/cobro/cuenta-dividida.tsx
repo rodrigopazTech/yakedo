@@ -4,7 +4,6 @@ import { GiroQr, Icono } from "../venta/iconos.tsx"
 import marca from "../acceso/activos/icono-yakedo.svg"
 import ayuda from "../negocio/activos/icono-ayuda.svg"
 import iconoReloj from "../negocio/activos/icono-reloj.svg"
-import regresar from "../acceso/activos/icono-regresar.svg"
 import { indicesPagados, MAX_PARTES, repartoIgual, repartoValido, type PartePagada, type PiezaAsignada } from "./division.ts"
 import {
   agregarCajita,
@@ -55,21 +54,20 @@ import type { QrListo } from "./operaciones.ts"
 
 function Encabezado({ titulo, detalle, volver, alAjustes }: { titulo: string; detalle: string; volver: () => void; alAjustes?: () => void }) {
   return (
-    <header className="div-encabezado">
-      <button className="boton-regresar" onClick={volver}>
-        <img src={regresar} alt="" width="22" />
-        Ticket
-      </button>
-      <div>
-        <h1>{titulo}</h1>
-        <p>{detalle}</p>
-      </div>
-      {alAjustes ? (
-        <button className="n-icono n-ajustes-cobro" type="button" aria-label="Ajustes" onClick={alAjustes}>
-          <Icono nombre="ajustes" tamano={24} />
-        </button>
-      ) : null}
-    </header>
+    <EncabezadoMovil
+      clase="div-encabezado"
+      titulo={titulo}
+      subtitulo={detalle}
+      etiqueta="Ticket"
+      alRegresar={volver}
+      accion={
+        alAjustes ? (
+          <button className="n-icono n-ajustes-cobro" type="button" aria-label="Ajustes" onClick={alAjustes}>
+            <Icono nombre="ajustes" tamano={24} />
+          </button>
+        ) : null
+      }
+    />
   )
 }
 
@@ -96,6 +94,7 @@ export function DividirMonto({
   volver,
   empezar,
   alAjustes,
+  modoInicial = "monto",
 }: {
   total: number
   productos: number
@@ -104,9 +103,10 @@ export function DividirMonto({
   volver: () => void
   empezar: (montos: number[], reparto?: PiezaAsignada[][]) => Promise<void>
   alAjustes?: () => void
+  modoInicial?: "monto" | "producto"
 }) {
   const puedeProducto = alcanzaParaProducto(lineas ?? [])
-  const [modo, setModo] = useState<"monto" | "producto">("monto")
+  const [modo, setModo] = useState<"monto" | "producto">(modoInicial)
   const [tablero, setTablero] = useState<Tablero>(() => tableroVacio(lineas?.length ?? 0, 2))
   const [activa, setActiva] = useState(0)
   const repartir = (n: number) => repartoIgual(total, n).map((m) => (m / 100).toFixed(2))
@@ -481,6 +481,7 @@ export function PagoDividido({
   alAjustes,
   alUnSoloPago,
   unificando,
+  preparar = true,
   avisar,
   soltarAviso,
   cobrarEfectivo,
@@ -493,6 +494,8 @@ export function PagoDividido({
     alAjustes?: () => void
     alUnSoloPago?: () => void
     unificando?: boolean
+    /** En la vitrina se deja el pago en «Toca para cobrar este» sin pedir el QR. */
+    preparar?: boolean
     avisar?: (parte: number, telefono: string | null) => Promise<{ codigo: number }>
     soltarAviso?: (parte: number) => Promise<{ estado: string }>
     cobrarEfectivo?: (parte: number) => Promise<string>
@@ -575,13 +578,13 @@ export function PagoDividido({
   }, [activa, montos, pagados])
 
   useEffect(() => {
-    if (modo !== "qr" || pagados.has(activa)) return
+    if (!preparar || modo !== "qr" || pagados.has(activa)) return
     const ranura = ranuras[activa]
     if (!ranura || ranura.qr || ranura.generando || ranura.error) return
     void pedir(activa)
     // pedir usa el estado de la ranura activa; no debe rehacerse en cada tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activa, modo, pagados, ranuras])
+  }, [activa, modo, pagados, preparar, ranuras])
 
   useEffect(() => {
     const ranura = ranuras[activa]
@@ -702,7 +705,7 @@ export function PagoDividido({
               const visible = esActiva && ranura.qr && quedaDe(ranura.qr, ranura.recibidoEn, ahora) > 0
               const estado = pagado ? "pagado" : generando ? "generando" : visible ? "activo" : "bloqueado"
               return (
-                <article className="div-qr" data-estado={estado} style={{ width: medida.tarjeta }} key={indice}>
+                <article className="div-qr" data-estado={estado} data-hero={indice === activa ? "si" : "no"} style={{ width: medida.tarjeta }} key={indice}>
                   <span className="div-qr-parte">{etiquetaQrParte(indice, montos.length)}</span>
                   <b>{pesosFijos(monto)}</b>
                   {pagado ? (
@@ -774,7 +777,23 @@ export function PagoDividido({
                 ? "Generando QR…"
                 : "Sigue después"
           return (
-            <div className="div-parte" data-actual={indice === activa && !pagados.has(indice)} key={indice}>
+            <div
+              className="div-parte"
+              data-actual={indice === activa && !pagados.has(indice)}
+              key={indice}
+              role={pagados.has(indice) ? undefined : "button"}
+              tabIndex={pagados.has(indice) ? undefined : 0}
+              onClick={() => {
+                if (pagados.has(indice)) return
+                if (ranura?.error) guardarRanura(indice, { error: "" })
+                elegirParte(indice)
+              }}
+              onKeyDown={(evento) => {
+                if (pagados.has(indice) || (evento.key !== "Enter" && evento.key !== " ")) return
+                evento.preventDefault()
+                elegirParte(indice)
+              }}
+            >
               <div>
                 <strong>
                   Pago {indice + 1} · {pesosFijos(monto)}
