@@ -156,3 +156,49 @@ it("cobra las cajitas de producto, ignora el webhook repetido y olvida el repart
   expect(plan.montos).toEqual([5000, 2500])
   expect((await suelto.get()).get("reparto")).toBeUndefined()
 })
+
+it("vence los tres QR impagos de un reparto por producto y reúne el saldo", async () => {
+  const { initializeApp } = require("firebase-admin/app")
+  const db = require("firebase-admin/firestore").getFirestore(
+    initializeApp({ projectId: "yakedo-pos" }, crypto.randomUUID()),
+  )
+  const repo = almacenFirestore(db)
+  const uid = crypto.randomUUID()
+  const pedido = db.doc(`negocios/${uid}/pedidos/t64`)
+  await pedido.set({
+    total: 5310,
+    montos: [1255, 1255, 2800],
+    reparto: [
+      { piezas: [{ linea: 0, cantidad: 1 }] },
+      { piezas: [{ linea: 1, cantidad: 1 }] },
+      { piezas: [{ linea: 2, cantidad: 1 }] },
+    ],
+    numero: 64,
+    estado: "Pendiente",
+    cobroActivoId: null,
+  })
+  await db.doc(`negocios/${uid}/cuenta/pey`).set({ actual: { estado: "ACTIVE", bankAccountId: "demo" } })
+  const ahora = Date.parse("2026-12-06T18:00:00Z")
+  let n = 0
+  const pey = crearClientePey({
+    apiKey: "simulada",
+    fetch: async (_url, init) => {
+      if (init?.method === "POST") {
+        n += 1
+        return Response.json({ id: `qr_${n}`, qrString: `cadena-${n}` })
+      }
+      return Response.json({ status: "PENDING" })
+    },
+  })
+  const qrs = []
+  for (const parte of [0, 1, 2]) qrs.push(await crearCobroQr(uid, "t64", repo, pey, () => ahora, parte))
+  const plan = await unificarCobro(uid, "t64", repo, () => ahora, pey)
+  expect(plan).toEqual({ restante: 5310, montos: null, parte: 0 })
+  const despues = (await pedido.get()).data()
+  expect(despues?.montos).toBeUndefined()
+  expect(despues?.reparto).toBeUndefined()
+  expect(despues?.cobroActivoId).toBeNull()
+  for (const qr of qrs) {
+    expect((await db.doc(`negocios/${uid}/pedidos/t64/cobros/${qr.cobroId}`).get()).get("estado")).toBe("vencido")
+  }
+})

@@ -56,6 +56,22 @@ export function filtrarPorNombre<T extends { nombre: string }>(productos: T[], c
   if (!texto) return productos
   return productos.filter((producto) => producto.nombre.toLocaleLowerCase("es-MX").includes(texto))
 }
+
+/** Con texto, Buscar ignora la categoría activa y recorre todo el catálogo. */
+export function productosEnVenta<T extends { nombre: string; categoriaId: string | null }>(
+  productos: readonly T[],
+  chipActivo: string | null,
+  consulta: string,
+): T[] {
+  const base = consulta.trim()
+    ? productos
+    : productos.filter((producto) =>
+        chipActivo === "sin" || chipActivo === null
+          ? producto.categoriaId === null
+          : producto.categoriaId === chipActivo,
+      )
+  return filtrarPorNombre([...base], consulta)
+}
 export const TEXTO_NUEVA_VENTA = "Nueva venta"
 export const TEXTO_PENDIENTES_APOYO = "Ventas sin pagar. Se quedan hasta que las cobres o canceles."
 export const TEXTO_CANCELAR_APOYO = "Sale de Pendientes. No se puede deshacer."
@@ -402,6 +418,20 @@ export function textoEstado(pedido: PedidoLeido, ahora: number): string {
 
 export function tienePagoParcial(pedido: Pick<PedidoLeido, "confirmaciones">): boolean {
   return (pedido.confirmaciones?.length ?? 0) > 0
+}
+
+/**
+ * El mismo pedido se puede reescribir si sigue pendiente, nadie pagó
+ * y no hay un QR o aviso vigente. Uno vencido no cuenta como activo.
+ */
+export function sePuedeRehacer(
+  pedido: Pick<PedidoLeido, "estado" | "confirmaciones" | "cobroActivoId" | "cobros">,
+  ahora: number,
+): boolean {
+  if (pedido.estado !== "Pendiente" || tienePagoParcial(pedido) || cobroVigente(pedido, ahora)) return false
+  if (!pedido.cobroActivoId) return true
+  const cobro = pedido.cobros.find((item) => item.id === pedido.cobroActivoId)
+  return Boolean(cobro && !cobroSigue(cobro, ahora))
 }
 
 // TEXTO PROVISIONAL: Rodrigo decide el texto cuando una cuenta dividida ya tiene un pago.

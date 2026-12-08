@@ -1,11 +1,13 @@
 import { FieldValue, getFirestore, Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore"
-import { indicesPagados, repartoValido, type PartePagada } from "../../src/cobro/division.ts"
+import { calcularPlanRestante, indicesPagados, repartoValido, type PartePagada, type PlanRestante } from "../../src/cobro/division.ts"
 import { ligarPagoQrFijo, leerQrGuardado, type PagoParaLigar, type QrFijoGuardado } from "../../src/cobro/qr-fijo.ts"
 import { aplicarPago, type Registro, type TxCobro } from "../../src/cobro/resolucion.ts"
 import { cobroSigueVigente, type AvisoNuevo, type CobroGuardado, type CobroNuevo, type PedidoParaCobro } from "../../src/cobro/modelo.ts"
 import type { PagoQr } from "../../src/cobro/pey-qr.ts"
 import { codiDisponible, siguienteCuenta, type CuentaDocumento, type EstadoCuentaPey, type NegocioGuardado, type Privado } from "../../src/negocio/dominio/cuenta.ts"
+import { ErrorDeNegocio } from "../../src/negocio/dominio/operaciones.ts"
 import type { AltaPersistida, EstadoLocal, NuevaPersistida, RepositorioNegocio, ResultadoEstado } from "../../src/negocio/dominio/repositorio.ts"
+import { leerRehecho } from "../../src/venta/rehacer.ts"
 
 function mismaParte(guardada: unknown, pedida: number | undefined): boolean {
   const izquierda = typeof guardada === "number" ? guardada : null
@@ -326,28 +328,31 @@ export function almacenFirestore(db: Firestore = getFirestore()): RepositorioNeg
         tx.update(pedidoRef, { cobroActivoId: cobroId })
       })
     },
-    async fijarPlan(uid, pedidoId, montos, parteEsperada, ahora) {
+    async fijarPlan(uid, pedidoId, ahora): Promise<PlanRestante> {
       const pedidoRef = db.doc(`negocios/${uid}/pedidos/${pedidoId}`)
-      await db.runTransaction(async (tx) => {
+      return db.runTransaction(async (tx) => {
         const pedido = await tx.get(pedidoRef)
         if (!pedido.exists || pedido.get("estado") !== "Pendiente") throw new Error("Pedido cerrado")
-        const confirmaciones = pedido.get("confirmaciones")
-        const parte = Array.isArray(confirmaciones) ? confirmaciones.length : 0
-        if (parte !== parteEsperada) throw new Error("La cuenta cambió")
+        const calculo = calcularPlanRestante({ total: pedido.get("total"), confirmaciones: pedido.get("confirmaciones") })
+        if (!calculo.ok) throw new Error(calculo.motivo === "cubierta" ? "Pedido cubierto" : "No se pudo reunir el saldo.")
         const cobros = await tx.get(pedidoRef.collection("cobros"))
-        let vencioAlguno = false
         for (const cobro of cobros.docs) {
           const estado = cobro.get("estado")
           if (cobroSigueVigente(typeof estado === "string" ? estado : "activo", millis(cobro.get("venceEn")), ahora)) {
             tx.update(cobro.ref, { estado: "vencido" })
-            vencioAlguno = true
           }
         }
+        const crudas = pedido.get("confirmaciones")
+        const confirmaciones = Array.isArray(crudas)
+          ? crudas.map((pago, indice) => ({ ...(pago && typeof pago === "object" ? pago as Record<string, unknown> : {}), parte: indice }))
+          : []
         tx.update(pedidoRef, {
-          ...(montos ? { montos } : { montos: FieldValue.delete() }),
+          ...(calculo.montos ? { montos: calculo.montos } : { montos: FieldValue.delete() }),
           reparto: FieldValue.delete(),
-          ...(vencioAlguno ? { cobroActivoId: null } : {}),
+          cobroActivoId: null,
+          ...(confirmaciones.length > 0 ? { confirmaciones } : {}),
         })
+        return { restante: calculo.restante, montos: calculo.montos, parte: calculo.parte }
       })
     },
     async marcarCobroVencido(uid, pedidoId, cobroId) {
@@ -448,6 +453,56 @@ export function operacionesQrFijo(db: Firestore = getFirestore()) {
       }))
     },
   }
+}
+
+/**
+ * Reescribe un pendiente que todavía no se cobró.
+ * El cliente no puede tocar items ni total: las reglas los protegen.
+ * Un QR vencido queda abandonado para que un pago tardío no cierre el pedido nuevo.
+ */
+export async function rehacerPedidoAbierto(
+  db: Firestore,
+  uid: string,
+  pedidoId: string,
+  ahora: number,
+  crudo: Record<string, unknown>,
+): Promise<{ numero: number; total: number }> {
+  const entrada = leerRehecho(crudo)
+  if (!entrada) throw new ErrorDeNegocio("datos", "Revisa el pedido antes de cobrarlo otra vez.")
+  const pedidoRef = db.doc(`negocios/${uid}/pedidos/${pedidoId}`)
+  return db.runTransaction(async (tx) => {
+    const pedido = await tx.get(pedidoRef)
+    if (!pedido.exists || pedido.get("estado") !== "Pendiente") {
+      throw new ErrorDeNegocio("cerrado", "Este pedido ya no está pendiente.")
+    }
+    if (pedido.get("tipo") === "libre" ? entrada.tipo !== "libre" : entrada.tipo !== "venta") {
+      throw new ErrorDeNegocio("datos", "Este pedido ya no está pendiente.")
+    }
+    const confirmaciones = pedido.get("confirmaciones")
+    if (Array.isArray(confirmaciones) && confirmaciones.length > 0) {
+      throw new ErrorDeNegocio("cerrado", "Ya entró un pago de esta cuenta. No se puede cambiar.")
+    }
+    const cobros = await tx.get(pedidoRef.collection("cobros"))
+    for (const cobro of cobros.docs) {
+      const estado = typeof cobro.get("estado") === "string" ? cobro.get("estado") : "activo"
+      if (estado === "pagado" || cobroSigueVigente(estado, millis(cobro.get("venceEn")), ahora)) {
+        throw new ErrorDeNegocio("cobro-activo", "Hay un cobro activo. Espera a que venza o cóbralo.")
+      }
+    }
+    for (const cobro of cobros.docs) {
+      if (cobro.get("estado") !== "abandonado") tx.update(cobro.ref, { estado: "abandonado" })
+    }
+    tx.update(pedidoRef, {
+      items: entrada.items,
+      total: entrada.total,
+      concepto: entrada.concepto,
+      cobroActivoId: null,
+      ...(entrada.montos ? { montos: entrada.montos } : { montos: FieldValue.delete() }),
+      ...(entrada.reparto ? { reparto: entrada.reparto } : { reparto: FieldValue.delete() }),
+    })
+    const numero = pedido.get("numero")
+    return { numero: typeof numero === "number" ? numero : 0, total: entrada.total }
+  })
 }
 
 export type { EstadoCuentaPey }
