@@ -1,17 +1,65 @@
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import logoYakedo from "../acceso/activos/logo-yakedo.svg"
 import logoInverso from "../acceso/activos/logo-yakedo-inverso.svg"
 import heroComercio from "./activos/hero-comercio.jpg"
 import negocioBarrio from "./activos/negocio-barrio.jpg"
 import { TEXTO_AVISO_PRIVACIDAD, TEXTO_TERMINOS } from "../acceso/textos.ts"
-import { leerCredencialesDemo, type CredencialesDemo } from "./datos.ts"
+
+const TITULO = "Yakedo — Punto de venta con CoDi, sin comisión por transacción"
 
 const GIROS = ["Cafeterías", "Fondas y cocinas", "Panaderías", "Tiendas de barrio", "Servicios"] as const
 
 const PASOS = [
   { num: "1", titulo: "Arma el ticket", texto: "Toca tus productos o escribe un monto libre." },
-  { num: "2", titulo: "Muestra el QR o cobra efectivo", texto: "Tu cliente escanea desde la app de su banco." },
+  {
+    num: "2",
+    titulo: "Muestra el QR, manda un aviso al celular o cobra en efectivo",
+    texto: "Tu cliente paga desde la app de su banco o en la caja.",
+  },
   { num: "3", titulo: "¡Ya quedó!", texto: "El dinero cae directo a tu CLABE al instante." },
+] as const
+
+const FUNCIONES = [
+  {
+    titulo: "Cobro con QR de CoDi",
+    texto: "Muestras el QR y el cliente paga desde la app de su banco. El dinero cae directo en la CLABE de tu negocio.",
+  },
+  {
+    titulo: "Aviso al celular con código",
+    texto: "Si el cliente no puede escanear, le mandas un aviso a su celular. En pantalla ves un código que también aparece en su banco, para que sepa que el cobro es de tu caja. Mientras el aviso está activo, el QR se apaga, y puedes reenviar el aviso.",
+  },
+  {
+    titulo: "Concepto en cada cobro",
+    texto: "Cada cobro lleva un concepto corto con el número de ticket, por ejemplo “Yakedo T43”, o “Yakedo T43 QR2 de 3” en cuentas divididas.",
+  },
+  {
+    titulo: "Cuenta dividida por monto o por producto",
+    texto: "Reparte el total en partes o asigna productos a cada pago. Cada parte genera su QR y el ticket se cierra cuando todas están pagadas.",
+  },
+  {
+    titulo: "Modo sin internet con QR fijo",
+    texto: "Si se va la red, sigues vendiendo y muestras el QR fijo de tu negocio: monto abierto, no vence y se puede imprimir. Al volver la red, Yakedo trae los pagos de ese QR para que los ligues a tus ventas.",
+  },
+  {
+    titulo: "Efectivo con cambio",
+    texto: "Atajos de billetes frecuentes y el cambio exacto a entregar.",
+  },
+  {
+    titulo: "Catálogo, cobro libre e historial",
+    texto: "Productos con foto y categorías, cobro de un monto libre e historial de tickets y pagos.",
+  },
+  {
+    titulo: "Tablet y celular",
+    texto: "Funciona en la tablet o el celular que ya tienes, sin instalar terminales.",
+  },
+] as const
+
+const USO_PEY = [
+  "Cada comercio registra su propia CLABE; Yakedo crea cada cobro con el bankAccountId de ese comercio, así que el dinero nunca pasa por una cuenta nuestra.",
+  "Cobros CoDi por QR y por aviso al celular (push), con un concepto de hasta 40 caracteres.",
+  "La confirmación llega por webhook con firma verificada (Standard Webhooks), y cada evento se procesa una sola vez.",
+  "Como Pey no avisa cuando un cobro vence, Yakedo lleva su propio reloj de 6 minutos.",
+  "QR fijo de monto 0 y sin vencimiento para cobrar sin internet; al volver la red se consultan sus pagos.",
 ] as const
 
 const TECNOLOGIAS = [
@@ -24,10 +72,6 @@ const TECNOLOGIAS = [
   "Firebase Storage & Hosting",
   "Pey API (CoDi)",
 ] as const
-
-function irAApp() {
-  window.location.assign("/")
-}
 
 function IconoSvg({ nombre }: { nombre: "qr" | "catalogo" | "libre" | "corte" | "check" | "spark" | "tienda" }) {
   switch (nombre) {
@@ -85,39 +129,10 @@ function IconoSvg({ nombre }: { nombre: "qr" | "catalogo" | "libre" | "corte" | 
   }
 }
 
-function BotonCopiar({ valor, etiqueta }: { valor: string; etiqueta: string }) {
-  const [copiado, setCopiado] = useState(false)
-
-  async function copiar() {
-    try {
-      await navigator.clipboard.writeText(valor.replace(/\s+/g, ""))
-      setCopiado(true)
-      window.setTimeout(() => setCopiado(false), 1800)
-    } catch {
-      setCopiado(false)
-    }
-  }
-
-  return (
-    <button
-      type="button"
-      className={copiado ? "lp-copiar lp-copiar-ok" : "lp-copiar"}
-      onClick={() => void copiar()}
-      aria-label={`Copiar ${etiqueta}`}
-    >
-      {copiado ? "Copiado ✓" : "Copiar"}
-    </button>
-  )
-}
-
-export function Landing({
-  credenciales = leerCredencialesDemo(),
-}: {
-  credenciales?: CredencialesDemo | null
-}) {
+export function Landing() {
   useEffect(() => {
     const anterior = document.title
-    document.title = "Yakedo — Cobra con CoDi y efectivo, sin comisiones"
+    document.title = TITULO
     return () => {
       document.title = anterior
     }
@@ -139,15 +154,14 @@ export function Landing({
             <a href="#probar" className="lp-nav-secundario">
               Ver acceso demo
             </a>
-            <button type="button" className="lp-boton-primario lp-nav-cta" onClick={irAApp}>
+            <a className="lp-boton-primario lp-nav-cta" href="/">
               Abrir Yakedo
-            </button>
+            </a>
           </div>
         </div>
       </header>
 
       <main id="inicio">
-        {/* HERO */}
         <section className="lp-hero">
           <div className="lp-contenedor lp-hero-grid">
             <div className="lp-hero-texto">
@@ -160,17 +174,16 @@ export function Landing({
                 <span className="lp-resaltado">Quédate con el 100%.</span>
               </h1>
               <p className="lp-bajada">
-                El punto de venta gratuito para pequeños negocios en México. Sin rentas, sin
-                terminales y directo desde tu tablet, celular o computadora.
+                El punto de venta gratuito para pequeños negocios en México. Cobra con QR de CoDi, aviso al celular o efectivo, sin rentas ni terminales, desde tu tablet, celular o computadora.
               </p>
 
               <div className="lp-hero-acciones">
                 <a href="#probar" className="lp-boton-primario">
                   Probar demo ahora
                 </a>
-                <button type="button" className="lp-boton-secundario" onClick={irAApp}>
+                <a className="lp-boton-secundario" href="/">
                   Crear mi cuenta gratis
-                </button>
+                </a>
               </div>
 
               <div className="lp-pills-hero">
@@ -184,7 +197,7 @@ export function Landing({
                 </span>
                 <span>
                   <IconoSvg nombre="check" />
-                  Gratis para siempre
+                  Sin comisión por transacción
                 </span>
               </div>
             </div>
@@ -215,7 +228,6 @@ export function Landing({
           </div>
         </section>
 
-        {/* BANDA AZUL DE IMPACTO */}
         <section className="lp-banda-azul" aria-label="Beneficios clave">
           <div className="lp-contenedor lp-metricas-grid">
             <article>
@@ -236,7 +248,6 @@ export function Landing({
           </div>
         </section>
 
-        {/* BENTO GRID VISUAL DE PRODUCTO */}
         <section id="beneficios" className="lp-seccion">
           <div className="lp-contenedor">
             <div className="lp-encabezado-seccion">
@@ -245,7 +256,6 @@ export function Landing({
             </div>
 
             <div className="lp-bento">
-              {/* Card 1: Grande azul — Cobro QR CoDi */}
               <article className="lp-bento-card lp-bento-azul lp-bento-span2">
                 <div className="lp-bento-info">
                   <span className="lp-bento-pill-azul">CoDi QR</span>
@@ -278,7 +288,6 @@ export function Landing({
                 </div>
               </article>
 
-              {/* Card 2: Cuenta dividida */}
               <article className="lp-bento-card lp-bento-visual">
                 <div className="lp-mini-dividir" aria-hidden="true">
                   <div className="lp-div-barras">
@@ -292,11 +301,10 @@ export function Landing({
                     <em className="lp-chip-azul">Pago 3 · $60</em>
                   </div>
                 </div>
-                <h3>Divide la cuenta sin calculadora</h3>
-                <p>Cobra a cada persona su parte con QR y guarda todo en un solo ticket.</p>
+                <h3>Divide la cuenta por monto o por producto</h3>
+                <p>Reparte el total en partes o asigna productos a cada pago. Cada parte tiene su propio QR y todo queda en un solo ticket.</p>
               </article>
 
-              {/* Card 3: Efectivo */}
               <article className="lp-bento-card lp-bento-visual">
                 <div className="lp-mini-efectivo" aria-hidden="true">
                   <div className="lp-billetes">
@@ -313,7 +321,6 @@ export function Landing({
                 <p>Atajos de billetes frecuentes para despachar rápido en hora pico.</p>
               </article>
 
-              {/* Cards 4, 5, 6: Compactas con íconos modernos */}
               <article className="lp-bento-card lp-bento-chica">
                 <span className="lp-ico lp-ico-azul">
                   <IconoSvg nombre="catalogo" />
@@ -334,14 +341,41 @@ export function Landing({
                 <span className="lp-ico lp-ico-verde">
                   <IconoSvg nombre="corte" />
                 </span>
-                <h3>Corte del día claro</h3>
-                <p>Ve cuánto vendiste en CoDi y en efectivo sin hacer cuentas a mano.</p>
+                <h3>Historial de tickets</h3>
+                <p>Revisa cada venta, cómo se pagó y si Pey confirmó el cobro.</p>
               </article>
             </div>
           </div>
         </section>
 
-        {/* NEGOCIOS REALES + CÓMO FUNCIONA */}
+        <section id="funciones" className="lp-seccion">
+          <div className="lp-contenedor">
+            <div className="lp-encabezado-seccion">
+              <span className="lp-ceja">Todas las funciones</span>
+              <h2>Todo lo que hace Yakedo</h2>
+            </div>
+            <div className="lp-funciones">
+              {FUNCIONES.map((funcion) => (
+                <article key={funcion.titulo} className="lp-bento-card lp-bento-chica">
+                  <h3>{funcion.titulo}</h3>
+                  <p>{funcion.texto}</p>
+                </article>
+              ))}
+            </div>
+
+            <div className="lp-pey">
+              <div className="lp-encabezado-seccion">
+                <h2>Cómo usa la API de Pey</h2>
+              </div>
+              <ul className="lp-pey-lista">
+                {USO_PEY.map((punto) => (
+                  <li key={punto}>{punto}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+
         <section id="como-funciona" className="lp-seccion lp-banda-suave">
           <div className="lp-contenedor lp-comercio-grid">
             <div className="lp-comercio-foto-wrap">
@@ -376,7 +410,6 @@ export function Landing({
           </div>
         </section>
 
-        {/* PRUÉBALO AHORA: CREDENCIALES DEMO + CREAR CUENTA */}
         <section id="probar" className="lp-seccion">
           <div className="lp-contenedor">
             <div className="lp-encabezado-seccion">
@@ -387,49 +420,16 @@ export function Landing({
             <div className="lp-probar-grid">
               <article className="lp-card-demo">
                 <div>
-                  <span className="lp-badge-demo">Acceso demo listo · Productos desde $0.10</span>
+                  <span className="lp-badge-demo">Con tu celular</span>
                   <h3>Entra a probar en segundos</h3>
                   <p>
-                    Usa esta cuenta ya configurada con catálogo, fotos y CoDi activo para probar
-                    todo el punto de venta al instante.
+                    Crea tu cuenta con tu celular de México. Te llega un código por SMS y abres el
+                    punto de venta.
                   </p>
                 </div>
-
-                {credenciales ? (
-                  <div className="lp-credenciales">
-                    <div className="lp-cred-fila">
-                      <div>
-                        <span className="lp-cred-etiqueta">Teléfono (+52)</span>
-                        <strong className="lp-cred-valor">{credenciales.telefono}</strong>
-                      </div>
-                      <BotonCopiar valor={credenciales.telefono} etiqueta="teléfono de prueba" />
-                    </div>
-                    <div className="lp-cred-fila">
-                      <div>
-                        <span className="lp-cred-etiqueta">Código de acceso</span>
-                        <strong className="lp-cred-valor">{credenciales.codigo}</strong>
-                      </div>
-                      <BotonCopiar valor={credenciales.codigo} etiqueta="código de prueba" />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="lp-credenciales">
-                    <p className="lp-cred-fallback-texto">
-                      Ingresa con las credenciales de demostración o crea tu cuenta con tu celular
-                      de México.
-                    </p>
-                  </div>
-                )}
-
-                <div className="lp-aviso-sms" role="note">
-                  <strong>Sobre este número de prueba:</strong> no envía SMS real porque es solo
-                  para demostración. Con cualquier número real de México sí recibes tu código por
-                  SMS.
-                </div>
-
-                <button type="button" className="lp-boton-blanco lp-boton-ancho" onClick={irAApp}>
-                  Entrar a probar Café Yakedo →
-                </button>
+                <a className="lp-boton-blanco lp-boton-ancho" href="/">
+                  Abrir Yakedo →
+                </a>
               </article>
 
               <article className="lp-card-propia">
@@ -462,25 +462,25 @@ export function Landing({
                   </ul>
                 </div>
 
-                <button
-                  type="button"
-                  className="lp-boton-primario lp-boton-ancho"
-                  onClick={irAApp}
-                >
+                <a className="lp-boton-primario lp-boton-ancho" href="/">
                   Crear mi cuenta gratis →
-                </button>
+                </a>
               </article>
             </div>
           </div>
         </section>
       </main>
 
-      {/* FOOTER CON TECNOLOGÍAS Y HACKATÓN */}
       <footer className="lp-footer">
         <div className="lp-contenedor lp-footer-grid">
           <div className="lp-footer-marca">
             <img src={logoInverso} alt="Yakedo" width={128} height={35} />
-            <p>Punto de venta gratuito con CoDi al 0% y efectivo para negocios en México.</p>
+            <p>Punto de venta gratuito con CoDi, sin comisión por transacción, para negocios en México.</p>
+            <p>Yakedo usa CoDi a través de la API de Pey. Pey, Banxico y CoDi no respaldan ni avalan a Yakedo.</p>
+            <p>
+              Hecho por Rodrigo Cristobal Paz Jimenez · Contacto:{" "}
+              <a href="mailto:contactorodrigopaz@gmail.com">contactorodrigopaz@gmail.com</a>
+            </p>
           </div>
 
           <div className="lp-footer-meta">
