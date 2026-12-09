@@ -420,15 +420,15 @@ export function Landing() {
             <div className="lp-probar-grid">
               <article className="lp-card-demo">
                 <div>
-                  <span className="lp-badge-demo">Con tu celular</span>
+                  <span className="lp-badge-demo">Acceso demo listo · Productos desde $0.10</span>
                   <h3>Entra a probar en segundos</h3>
                   <p>
-                    Crea tu cuenta con tu celular de México. Te llega un código por SMS y abres el
-                    punto de venta.
+                    Usa esta cuenta ya configurada con catálogo, fotos y CoDi activo para probar
+                    todo el punto de venta al instante.
                   </p>
                 </div>
                 <a className="lp-boton-blanco lp-boton-ancho" href="/">
-                  Abrir Yakedo →
+                  Entrar a probar Café Yakedo →
                 </a>
               </article>
 

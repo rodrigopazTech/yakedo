@@ -31,7 +31,7 @@ const TEXTOS = [
   "Yakedo usa CoDi a través de la API de Pey. Pey, Banxico y CoDi no respaldan ni avalan a Yakedo.",
   "Hecho por Rodrigo Cristobal Paz Jimenez",
   "contactorodrigopaz@gmail.com",
-  "Crea tu cuenta con tu celular de México.",
+  "Entrar a probar Café Yakedo →",
 ] as const
 
 describe("landing de Yakedo", () => {
@@ -65,6 +65,7 @@ describe("landing de Yakedo", () => {
       expect(archivo.toLowerCase()).not.toContain("gratis para siempre")
       expect(archivo.toLowerCase()).not.toContain("corte del día")
       expect(archivo.toLowerCase()).not.toContain("credenciales de demostración")
+      expect(archivo).not.toContain("Crea tu cuenta con tu celular")
       expect(archivo).not.toContain("VITE_DEMO_")
     }
   })
