@@ -35,6 +35,14 @@ export default defineConfig({
       "firebase/auth": authDelNavegador,
     },
   },
+  build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        landing: fileURLToPath(new URL("./landing.html", import.meta.url)),
+      },
+    },
+  },
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],

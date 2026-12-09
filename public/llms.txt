@@ -1,0 +1,35 @@
+# Yakedo
+
+Yakedo es un punto de venta web gratuito para pequeños comercios en México. Cobra con QR de CoDi, aviso al celular con código, efectivo con cambio y cuentas divididas; funciona sin internet con un QR fijo. El dinero cae directo en la cuenta del comercio. No cobra comisión por transacción.
+
+Yakedo usa CoDi a través de la API de Pey. Pey, Banxico y CoDi no respaldan ni avalan a Yakedo.
+
+Hecho por Rodrigo Cristobal Paz Jimenez. Contacto: contactorodrigopaz@gmail.com
+
+## Funciones
+
+- Cobro con QR de CoDi. Muestras el QR y el cliente paga desde la app de su banco. El dinero cae directo en la CLABE de tu negocio.
+- Aviso al celular con código. Si el cliente no puede escanear, le mandas un aviso a su celular. En pantalla ves un código que también aparece en su banco. Mientras el aviso está activo, el QR se apaga, y puedes reenviar el aviso.
+- Concepto en cada cobro. Cada cobro lleva un concepto corto con el número de ticket, por ejemplo “Yakedo T43”, o “Yakedo T43 QR2 de 3” en cuentas divididas.
+- Cuenta dividida por monto o por producto. Reparte el total en partes o asigna productos a cada pago. Cada parte genera su QR y el ticket se cierra cuando todas están pagadas.
+- Modo sin internet con QR fijo. Si se va la red, sigues vendiendo y muestras el QR fijo de tu negocio: monto abierto, no vence y se puede imprimir. Al volver la red, Yakedo trae los pagos de ese QR para que los ligues a tus ventas.
+- Efectivo con cambio. Atajos de billetes frecuentes y el cambio exacto a entregar.
+- Catálogo, cobro libre e historial. Productos con foto y categorías, cobro de un monto libre e historial de tickets y pagos.
+- Tablet y celular. Funciona en la tablet o el celular que ya tienes, sin instalar terminales.
+
+## Cómo usa la API de Pey
+
+- Cada comercio registra su propia CLABE; Yakedo crea cada cobro con el bankAccountId de ese comercio, así que el dinero nunca pasa por una cuenta nuestra.
+- Cobros CoDi por QR y por aviso al celular (push), con un concepto de hasta 40 caracteres.
+- La confirmación llega por webhook con firma verificada (Standard Webhooks), y cada evento se procesa una sola vez.
+- Como Pey no avisa cuando un cobro vence, Yakedo lleva su propio reloj de 6 minutos.
+- QR fijo de monto 0 y sin vencimiento para cobrar sin internet; al volver la red se consultan sus pagos.
+
+## Enlaces
+
+- Aplicación: https://yakedo-pos.web.app/
+- Landing: https://yakedo-pos.web.app/landing
+- Código: https://github.com/rodrigopazTech/yakedo
+- Términos: https://yakedo-pos.web.app/terminos
+- Aviso de privacidad: https://yakedo-pos.web.app/privacidad
+- Contacto: mailto:contactorodrigopaz@gmail.com

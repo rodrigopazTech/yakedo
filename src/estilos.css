@@ -6337,3 +6337,54 @@ button.ajustes-fila {
     display: inline;
   }
 }
+
+.lp-funciones {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.lp-funciones > .lp-bento-card {
+  grid-column: auto;
+}
+
+.lp-pey {
+  margin-top: 56px;
+}
+
+.lp-pey-lista {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-pey-lista li {
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1.5px solid #e5ebf5;
+  background: #ffffff;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #4f5665;
+}
+
+.lp-footer-marca a {
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 980px) {
+  .lp-funciones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .lp-funciones {
+    grid-template-columns: 1fr;
+  }
+}
