@@ -38,4 +38,15 @@ describe("layout de celular del flujo de venta", () => {
     expect(pantallas).toContain("n-ayuda-fila")
     expect(pantallas).toContain("TEXTO_ENVIAR_AVISO")
   })
+
+  it("encaja la venta en la altura visible de la tablet", () => {
+    expect(estilos).toContain("100dvh")
+    expect(estilos).toContain("100vh")
+    expect(estilos).toContain("env(safe-area-inset-top)")
+    expect(estilos).toContain("max-height: 620px")
+    expect(estilos).toContain(".n-ticket-pie")
+    expect(nucleo).toContain('className="n-ticket-pie"')
+    const compacto = estilos.slice(estilos.indexOf("@container ticket (max-height: 620px)"))
+    expect(compacto.slice(0, 500)).not.toContain("display: none")
+  })
 })

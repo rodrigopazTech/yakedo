@@ -2315,22 +2315,24 @@ function Ticket({
           ))}
         </ul>
       )}
-      <div className="div-acciones">
-        <button disabled={!alDividir} onClick={alDividir}><img src={dividir} width="20" alt=""/> Dividir cuenta</button>
-        <button onClick={alLibre}><Icono nombre="billete"/> Cobro libre</button>
+      <div className="n-ticket-pie">
+        <div className="div-acciones">
+          <button disabled={!alDividir} onClick={alDividir}><img src={dividir} width="20" alt=""/> Dividir cuenta</button>
+          <button onClick={alLibre}><Icono nombre="billete"/> Cobro libre</button>
+        </div>
+        {extra}
+        <footer>
+          <span>Total</span>
+          <strong>{pesos(ticket.total)}</strong>
+          <button className="boton-principal" type="button" disabled={!ticket.cobrar} onClick={alCobrar}>{ticket.cobrar ?? "Cobrar"}</button>
+        </footer>
+        {avisoLibre ? (
+          <p className="n-libre-listo">
+            <span aria-hidden="true">✓</span>
+            {avisoLibre}
+          </p>
+        ) : null}
       </div>
-      {extra}
-      <footer>
-        <span>Total</span>
-        <strong>{pesos(ticket.total)}</strong>
-        <button className="boton-principal" type="button" disabled={!ticket.cobrar} onClick={alCobrar}>{ticket.cobrar ?? "Cobrar"}</button>
-      </footer>
-      {avisoLibre ? (
-        <p className="n-libre-listo">
-          <span aria-hidden="true">✓</span>
-          {avisoLibre}
-        </p>
-      ) : null}
     </aside>
   )
 }

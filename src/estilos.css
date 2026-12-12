@@ -59,6 +59,12 @@ body,
   height: 100%;
 }
 
+/* 100vh en Android incluye la barra de Chrome. 100dvh es la altura que sí se ve. */
+html {
+  height: 100vh;
+  height: 100dvh;
+}
+
 body {
   font-family: var(--fuente-sans);
   color: var(--color-tinta);
@@ -1062,12 +1068,14 @@ button.ajustes-fila {
 
 .toast-cuenta {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  right: auto;
+  left: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  z-index: 40;
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: 420px;
+  max-width: min(420px, calc(100vw - 448px));
   margin: 0;
   padding: 16px 20px;
   border-radius: 16px;
@@ -1088,7 +1096,16 @@ button.ajustes-fila {
 .n-app {
   position: relative;
   min-width: 1280px;
-  height: 100%;
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding:
+    env(safe-area-inset-top)
+    env(safe-area-inset-right)
+    env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
   background: var(--color-fondo);
   color: var(--color-tinta);
 }
@@ -1108,7 +1125,9 @@ button.ajustes-fila {
   display: flex;
   flex-direction: row;
   height: 100%;
-  min-height: 800px;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
 }
 
 .n-catalogo {
@@ -1117,11 +1136,13 @@ button.ajustes-fila {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 
 .n-barra,
 .n-encabezado {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 16px;
   height: 72px;
@@ -1263,6 +1284,7 @@ button.ajustes-fila {
 .n-banner,
 .n-aviso-cuenta {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 12px;
   min-height: 52px;
@@ -1293,10 +1315,14 @@ button.ajustes-fila {
 
 .n-locales {
   display: flex;
+  flex-shrink: 1;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  min-height: 0;
+  max-height: 30%;
   padding: 8px 24px 0;
+  overflow: auto;
 }
 
 .n-locales p {
@@ -1368,6 +1394,7 @@ button.ajustes-fila {
 
 .n-chips {
   display: flex;
+  flex-shrink: 0;
   gap: 12px;
   padding: 8px 24px 16px;
   overflow-x: auto;
@@ -1424,9 +1451,11 @@ button.ajustes-fila {
 
 .n-grid {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: 16px;
   align-content: flex-start;
+  min-height: 0;
   padding: 0 24px 24px;
   overflow: auto;
 }
@@ -1610,10 +1639,16 @@ button.ajustes-fila {
 }
 
 .n-ticket header,
+.n-ticket-pie,
 .n-ticket footer,
 .n-ticket .div-acciones,
 .n-ticket-qr {
   flex-shrink: 0;
+}
+
+.n-ticket-pie {
+  display: flex;
+  flex-direction: column;
 }
 
 .n-ticket li,
@@ -1743,7 +1778,9 @@ button.ajustes-fila {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 800px;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
   background: var(--color-fondo);
 }
 
@@ -1763,6 +1800,7 @@ button.ajustes-fila {
   gap: 48px;
   min-height: 0;
   padding: 8px 48px 32px;
+  overflow: hidden;
 }
 
 .n-libre-cuerpo section,
@@ -1770,6 +1808,13 @@ button.ajustes-fila {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.n-libre-cuerpo aside .boton-principal,
+.n-libre-cuerpo aside .boton-secundario {
+  flex-shrink: 0;
 }
 
 .n-libre-cuerpo section {
@@ -1856,7 +1901,13 @@ button.ajustes-fila {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 800px;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.n-cobrar {
+  overflow: auto;
 }
 
 .n-barra-cat,
@@ -1870,7 +1921,19 @@ button.ajustes-fila {
 }
 
 .n-lista {
+  min-height: 0;
   padding: 0 24px;
+}
+
+.n-pie,
+.n-barra-cat {
+  flex-shrink: 0;
+}
+
+.n-forma,
+.n-foto {
+  min-height: 0;
+  overflow: auto;
 }
 
 .n-producto {
@@ -2134,7 +2197,20 @@ button.ajustes-fila {
 
 @container ticket (max-height: 620px) {
   .n-ticket-qr {
-    display: none;
+    gap: 8px;
+    margin-bottom: 4px;
+    padding: 6px 8px;
+  }
+
+  .n-ticket-qr p {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .n-ticket-qr .n-qr-caja {
+    width: 56px !important;
+    height: 56px !important;
   }
 }
 
@@ -2248,7 +2324,9 @@ button.ajustes-fila {
   flex: 1 1 840px;
   flex-direction: column;
   gap: 16px;
+  min-height: 0;
   padding: 0 32px 32px;
+  overflow: auto;
 }
 
 .n-efectivo aside {
@@ -2256,8 +2334,15 @@ button.ajustes-fila {
   flex: 0 0 440px;
   flex-direction: column;
   gap: 16px;
+  min-height: 0;
   padding: 32px;
+  overflow: auto;
   background: var(--color-superficie);
+}
+
+.n-efectivo aside .boton-principal {
+  flex-shrink: 0;
+  margin-top: auto;
 }
 
 .n-monto {
@@ -2311,6 +2396,8 @@ button.ajustes-fila {
   flex: 1 1 840px;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .n-fechas,
@@ -2417,9 +2504,14 @@ button.ajustes-fila {
 
 .n-velo {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: auto;
+  left: 0;
   display: flex;
   justify-content: flex-end;
+  height: 100vh;
+  height: 100dvh;
   background: var(--color-overlay);
 }
 
@@ -3111,10 +3203,11 @@ button.ajustes-fila {
 }
 .div-acciones button:last-child { color: var(--color-accent); border-color: currentColor; }
 .div-acciones button:disabled { opacity: .45; }
-.div-pantalla { display: grid; grid-template-columns: minmax(0, 1fr) 400px; height: 100%; }
-.div-pantalla > section { overflow: auto; }
+.div-pantalla { display: grid; grid-template-columns: minmax(0, 1fr) 400px; height: 100%; min-height: 0; max-height: 100%; overflow: hidden; }
+.div-pantalla > section { min-height: 0; overflow: auto; }
 .div-pantalla aside, .div-final section { padding: 32px; background: white; border: 1px solid var(--color-border); }
-.div-pantalla aside { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
+.div-pantalla aside { display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; }
+.div-pantalla aside footer { flex-shrink: 0; margin-top: auto; }
 .div-pantalla p, .div-final p { line-height: 1.5; color: var(--color-text-secondary); margin: 0; }
 .div-pantalla h1, .div-pantalla h2, .div-final h1 { margin: 0; letter-spacing: -.035em; }
 .div-encabezado { padding: 16px; height: 80px; }
@@ -5052,6 +5145,149 @@ button.ajustes-fila {
   }
 }
 
+/* Tablet angosta (Lenovo Tab M11 en horizontal, ~1024 px): el mínimo de 1280 no cabe. */
+@media (max-width: 1279px) {
+  .n-app {
+    min-width: 0;
+  }
+}
+
+@media (min-width: 841px) and (max-width: 1279px) {
+  .n-ticket {
+    flex-basis: 340px;
+    width: 340px;
+  }
+
+  .n-barra {
+    gap: 8px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .n-negocio strong,
+  .n-negocio span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .n-pendientes,
+  .n-boton-historial,
+  .n-barra .n-icono {
+    flex-shrink: 0;
+  }
+}
+
+/* Altura baja: el pie del ticket (acciones, QR, total y Cobrar) sigue visible. */
+@media (max-height: 620px) {
+  .n-barra,
+  .n-encabezado {
+    height: 56px;
+  }
+
+  .n-chips {
+    gap: 8px;
+    padding: 4px 12px 8px;
+  }
+
+  .n-chip {
+    gap: 2px;
+    width: 72px;
+    padding: 4px 2px;
+    font-size: 13px;
+    line-height: 16px;
+  }
+
+  .n-chip span {
+    width: 36px;
+    height: 36px;
+  }
+
+  .n-grid {
+    gap: 10px;
+    padding: 0 12px 12px;
+  }
+
+  .n-tarjeta {
+    height: 168px;
+  }
+
+  .n-foto-tarjeta,
+  .n-tarjeta .n-iniciales {
+    height: 88px;
+  }
+
+  .n-ticket {
+    padding: 8px 12px 10px;
+  }
+
+  .n-ticket header h1,
+  .n-ticket header h2 {
+    font-size: 18px;
+    line-height: 24px;
+  }
+
+  .n-ticket .div-acciones {
+    padding: 4px 0;
+  }
+
+  .n-ticket .div-acciones button {
+    min-height: 40px;
+    padding: 6px;
+  }
+
+  .n-ticket footer strong {
+    font-size: 24px;
+    line-height: 28px;
+  }
+
+  .n-ticket footer .boton-principal {
+    height: 48px;
+  }
+
+  .n-metodo {
+    height: auto;
+    min-height: 120px;
+    padding: 16px;
+  }
+
+  .n-metodos {
+    gap: 12px;
+  }
+
+  .n-total-cobrar {
+    margin: 8px 0;
+  }
+
+  .n-total-cobrar strong {
+    font-size: 40px;
+    line-height: 48px;
+  }
+
+  .n-teclado button {
+    height: 44px;
+  }
+
+  .n-libre-cuerpo {
+    gap: 16px;
+    padding: 4px 16px 12px;
+  }
+
+  .div-pantalla aside,
+  .div-final section {
+    padding: 16px;
+  }
+
+  .div-total {
+    font-size: 40px;
+  }
+
+  .n-pie,
+  .n-barra-cat {
+    padding: 8px 16px;
+  }
+}
+
 /* Flujo de venta en celular. El corte es el mismo de cuenta dividida y sin internet. La tablet no entra aquí. */
 
 .n-accesos,
@@ -5094,6 +5330,14 @@ button.ajustes-fila {
   .n-app {
     min-width: 0;
     overflow-x: hidden;
+  }
+
+  .toast-cuenta {
+    top: calc(72px + env(safe-area-inset-top));
+    right: 16px;
+    bottom: auto;
+    left: 16px;
+    max-width: none;
   }
 
   .n-venta,
@@ -5290,7 +5534,8 @@ button.ajustes-fila {
   .n-ticket ul,
   .n-ticket footer,
   .n-ticket .div-acciones,
-  .n-ticket-vacio {
+  .n-ticket-vacio,
+  .n-ticket-qr {
     padding-right: 16px;
     padding-left: 16px;
   }
@@ -5409,8 +5654,8 @@ button.ajustes-fila {
   }
 
   .n-qr {
-    height: auto;
-    min-height: 100%;
+    height: 100%;
+    min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
     padding: 0 0 12px;

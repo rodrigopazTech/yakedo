@@ -4,6 +4,8 @@ import marca from "../acceso/activos/icono-yakedo.svg"
 import { LISTA_INICIAL } from "../cobro/bancos.ts"
 import { DividirMonto, PagoDividido } from "../cobro/cuenta-dividida.tsx"
 import type { QrListo } from "../cobro/operaciones.ts"
+import { QrEnTicket } from "../cobro/pantalla-sin-internet.tsx"
+import { TEXTO_NO_CONFIRMA } from "../cobro/textos.ts"
 import { DialogoAyuda, PantallaQr, PantallaVencido } from "../cobro/pantallas.tsx"
 import { EncabezadoMovil } from "../interfaz/encabezado-movil.tsx"
 import { PantallaAjustes } from "../acceso/pantallas.tsx"
@@ -100,6 +102,7 @@ export function Vitrina() {
 
 function Catalogo({ ticket, vacio = false, consulta = "" }: { ticket: boolean; vacio?: boolean; consulta?: string }) {
   const mostrados = filtrarPorNombre(PRODUCTOS.map(([nombre, precio, cantidad]) => ({ nombre, precio, cantidad })), consulta)
+  const sinRed = new URLSearchParams(window.location.search).get("sinRed") === "1"
   return (
     <div className="n-venta">
       <section className="n-catalogo" data-ticket={ticket ? "abierto" : "cerrado"}>
@@ -129,6 +132,11 @@ function Catalogo({ ticket, vacio = false, consulta = "" }: { ticket: boolean; v
             <Icono nombre="ajustes" tamano={24} />
           </button>
         </header>
+        {sinRed ? (
+          <div className="n-banner n-banner-aviso" role="status">
+            <span>{TEXTO_NO_CONFIRMA}</span>
+          </div>
+        ) : null}
         <div className="n-accesos">
           <button className="n-acceso" type="button">Pendientes<em>2</em></button>
           <button className="n-acceso" type="button">Historial</button>
@@ -187,15 +195,20 @@ function Catalogo({ ticket, vacio = false, consulta = "" }: { ticket: boolean; v
             </li>
           ))}
         </ul>}
-        <div className="div-acciones">
-          <button type="button">Dividir cuenta</button>
-          <button type="button">Cobro libre</button>
+        <div className="n-ticket-pie">
+          <div className="div-acciones">
+            <button type="button">Dividir cuenta</button>
+            <button type="button">Cobro libre</button>
+          </div>
+          {sinRed ? (
+            <QrEnTicket qr={{ bankAccountId: "vitrina", codiQrId: "vitrina", qrString: "yakedo-qr-respaldo", creadoEn: 0 }} />
+          ) : null}
+          <footer>
+            <span>Total</span>
+            <strong>{vacio ? "$0" : "$122"}</strong>
+            <button className="boton-principal" type="button" disabled={vacio}>{vacio ? "Cobrar" : "Cobrar $122"}</button>
+          </footer>
         </div>
-        <footer>
-          <span>Total</span>
-          <strong>{vacio ? "$0" : "$122"}</strong>
-          <button className="boton-principal" type="button" disabled={vacio}>{vacio ? "Cobrar" : "Cobrar $122"}</button>
-        </footer>
       </aside>
     </div>
   )
